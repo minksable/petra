@@ -1,0 +1,3204 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>晨星市大冒險：皮卡丘救援計畫</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap');
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Noto Sans TC', sans-serif;
+      background: #090d16;
+      color: #f8fafc;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .game-btn {
+      transition: transform 0.08s ease, filter 0.12s ease;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.38), 0 8px 16px rgba(0, 0, 0, 0.28);
+    }
+    .game-btn:active {
+      transform: translateY(3px) scale(0.96);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.38);
+    }
+    .joystick-base {
+      background: radial-gradient(circle, rgba(30,41,59,0.55) 0%, rgba(15,23,42,0.85) 100%);
+      border: 3px solid rgba(255, 255, 255, 0.3);
+      backdrop-filter: blur(6px);
+    }
+    .joystick-knob {
+      background: radial-gradient(circle at 35% 35%, #7dd3fc, #0284c7);
+      border: 3px solid #e0f2fe;
+      box-shadow: 0 6px 14px rgba(0,0,0,0.45);
+    }
+    @keyframes popBanner {
+      0% { transform: scale(0.75) translateY(18px); opacity: 0; }
+      70% { transform: scale(1.04) translateY(-3px); opacity: 1; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .pop-banner {
+      animation: popBanner 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden bg-slate-950">
+
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- ==================== 頂部狀態欄 HUD ==================== -->
+  <div id="topHud" class="hidden absolute top-0 left-0 right-0 z-20 p-2 sm:p-3 flex items-start justify-between gap-2 pointer-events-none">
+    <!-- 左上：主角、搭檔、艾菲靈、HP、雙貨幣與攻速疊加狀態 -->
+    <div class="pointer-events-auto flex flex-col gap-1 bg-slate-900/90 border-2 border-amber-400/80 rounded-2xl px-3 py-2 shadow-xl backdrop-blur-md max-w-[66vw] sm:max-w-md">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span id="hudName" class="font-black text-sm sm:text-base text-amber-300">🧑‍🌾 小土豆</span>
+        <span id="hudPartnerBadge" class="text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-full bg-orange-500/30 text-orange-200 border border-orange-400/50">🔥 炭小侍</span>
+        <span id="hudMouthfulBadge" class="hidden text-[11px] font-black px-2 py-0.5 rounded-full bg-cyan-500/40 text-cyan-100 border border-cyan-300 animate-pulse">💧 水球塞滿嘴！</span>
+        <span id="hudMudBadge" class="hidden text-[11px] font-black px-2 py-0.5 rounded-full bg-amber-900/80 text-amber-200 border border-amber-600">🟤 沾到烏泥</span>
+        <span id="hudElfilinBadge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-500/30 text-teal-200 border border-teal-300/60">🩵 艾菲靈同行</span>
+        <span id="gamepadBadge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-300 border border-emerald-400/50">🎮 搖桿已連線</span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-[11px] font-black text-rose-300">HP</span>
+        <div class="w-24 sm:w-28 h-2.5 bg-slate-700 rounded-full overflow-hidden border border-slate-500">
+          <div id="hudHpBar" class="h-full bg-gradient-to-r from-rose-500 to-emerald-400 transition-all duration-200" style="width: 100%"></div>
+        </div>
+        <span id="hudHpText" class="text-[11px] font-bold text-slate-200">100/100</span>
+        <span class="text-xs font-black text-yellow-300">⭐<span id="hudStarCoins">150</span></span>
+        <span class="text-xs font-black text-fuchsia-300">✨<span id="hudShineCoins">20</span></span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+        <span class="text-orange-300">⚔️ 攻：<span id="hudAtkVal" class="text-white font-black">18</span> <span id="hudAtkStack" class="text-amber-300">(0/5層)</span></span>
+        <span class="text-sky-300">⚡ 速：<span id="hudSpdVal" class="text-white font-black">4.6</span> <span id="hudSpdStack" class="text-cyan-300">(0/5層)</span></span>
+      </div>
+    </div>
+
+    <!-- 中上：無上限皮卡丘救援進度 -->
+    <div class="pointer-events-auto hidden lg:flex items-center gap-2.5 bg-slate-900/90 border-2 border-yellow-400/80 rounded-2xl px-3.5 py-2 shadow-xl backdrop-blur-md">
+      <span class="text-2xl">⚡</span>
+      <div class="text-xs">
+        <div class="font-black text-yellow-300 text-sm">
+          已救回皮卡丘：<span id="hudTotalPika" class="text-base text-white">0</span> 隻 <span class="text-[11px] text-amber-200">(180後無上限！)</span>
+        </div>
+        <div class="text-slate-300 font-bold" id="hudNextUnlock">
+          下個建築目標：30 隻（麵包食物店）
+        </div>
+      </div>
+    </div>
+
+    <!-- 右上：洛托姆手機主按鈕 -->
+    <div class="pointer-events-auto">
+      <button onclick="openRotomPhone()" class="game-btn bg-gradient-to-b from-rose-500 to-red-600 hover:from-rose-400 hover:to-red-500 text-white font-black text-xs sm:text-sm px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl border-2 border-rose-200 flex items-center gap-1.5">
+        <span class="text-base sm:text-lg">📱</span>
+        <span>洛托姆手機</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 當前地區提示膠囊 -->
+  <div id="zoneBanner" class="hidden absolute top-24 left-1/2 -translate-x-1/2 z-10 pointer-events-none bg-slate-900/85 border border-white/25 px-4 py-1 rounded-full text-xs sm:text-sm font-bold text-white shadow backdrop-blur-sm">
+    📍 初始之地・起點林地
+  </div>
+
+  <!-- 大地圖快捷強化列 -->
+  <div id="overworldBuffBar" class="hidden absolute top-32 left-2.5 sm:left-3.5 z-15 flex flex-col gap-1.5 pointer-events-auto">
+    <button onclick="activateHpDouble()" class="game-btn bg-gradient-to-r from-rose-600 to-pink-600 border border-rose-200 text-white font-black text-[11px] sm:text-xs px-2.5 py-1.5 rounded-xl flex items-center gap-1">
+      <span>❤️ 生命×2</span>
+    </button>
+    <button onclick="stackAtkBuff()" class="game-btn bg-gradient-to-r from-amber-500 to-orange-600 border border-yellow-200 text-slate-950 font-black text-[11px] sm:text-xs px-2.5 py-1.5 rounded-xl flex items-center gap-1">
+      <span>⚔️ 攻×2(20s)</span>
+    </button>
+    <button onclick="stackSpdBuff()" class="game-btn bg-gradient-to-r from-sky-400 to-cyan-600 border border-cyan-100 text-slate-950 font-black text-[11px] sm:text-xs px-2.5 py-1.5 rounded-xl flex items-center gap-1">
+      <span>⚡ 速×2(20s)</span>
+    </button>
+  </div>
+
+  <!-- ==================== 標題畫面 & 雙主角選擇 ==================== -->
+  <div id="titleScreen" class="absolute inset-0 z-40 flex flex-col items-center justify-center p-4 bg-gradient-to-b from-sky-900 via-indigo-950 to-slate-950 overflow-y-auto">
+    <div class="max-w-3xl w-full bg-slate-900/92 border-4 border-yellow-400 rounded-3xl p-5 sm:p-8 shadow-2xl text-center">
+      <div class="inline-block px-4 py-1 rounded-full bg-yellow-400/20 border border-yellow-300 text-yellow-300 font-black text-xs sm:text-sm mb-2">
+        ⚡ 平板觸控類比搖桿 ＋ 藍牙/USB 實體搖桿完全支援 ⚡
+      </div>
+      <h1 class="text-2xl sm:text-4xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-amber-400 to-orange-400 drop-shadow mb-2">
+        晨星市大冒險：皮卡丘救援計畫
+      </h1>
+      <p class="text-slate-300 text-xs sm:text-base font-medium mb-6 leading-relaxed">
+        從<span class="text-emerald-300 font-bold">【初始之地・起點林地】</span>出發，體驗<strong>水球塞滿嘴</strong>沖洗咖啡色烏泥、在<span class="text-teal-300 font-bold">【初始之地・試煉前哨】</span>救出大耳朵的<strong>艾菲靈</strong>，一路前進抵達<span class="text-yellow-300 font-bold">【新城鎮・晨星市】</span>與四色屬性聖域！
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 text-left">
+        <div onclick="selectCharacter('potato')" id="card-potato" class="cursor-pointer rounded-2xl p-4 border-4 border-amber-400 bg-gradient-to-br from-amber-950/80 to-slate-800/90 transition-all">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-4xl">🧑‍🌾</span>
+              <div>
+                <h2 class="text-xl font-black text-amber-300">小土豆</h2>
+                <span class="text-xs text-amber-200/80 font-bold">初始搭檔：🔥 炭小侍</span>
+              </div>
+            </div>
+            <span id="check-potato" class="px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 font-black text-xs">已選擇</span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+            • <strong>打得很好（高連擊／閃避）</strong> ➔ 進化成雙劍帥氣的<span class="text-purple-300 font-bold">蒼炎刃鬼</span>！<br>
+            • <strong>火比較多（岩漿區／火種）</strong> ➔ 進化成重裝火砲的<span class="text-rose-300 font-bold">紅蓮鎧騎</span>！
+          </p>
+        </div>
+
+        <div onclick="selectCharacter('fish')" id="card-fish" class="cursor-pointer rounded-2xl p-4 border-2 border-slate-600 bg-slate-800/70 transition-all">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-4xl">🧢</span>
+              <div>
+                <h2 class="text-xl font-black text-cyan-300">魚寶寶</h2>
+                <span class="text-xs text-cyan-200/80 font-bold">初始搭檔：🦊 伊布</span>
+              </div>
+            </div>
+            <span id="check-fish" class="hidden px-2.5 py-1 rounded-full bg-cyan-400 text-slate-950 font-black text-xs">已選擇</span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+            • 抵達新城鎮<strong>晨星市寶可夢中心</strong>購買進化石或甜點：<br>
+            • 可進化成<span class="text-sky-300 font-bold">水伊布</span>、<span class="text-orange-300 font-bold">火伊布</span>、<span class="text-yellow-300 font-bold">雷伊布</span>、<span class="text-amber-200 font-bold">太陽/月亮伊布</span>，或直接滑過岩漿的<span class="text-cyan-200 font-bold">冰伊布</span>！
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+        <button onclick="startNewGame()" class="game-btn w-full sm:w-auto px-8 py-4 rounded-2xl bg-gradient-to-r from-yellow-400 to-amber-500 text-slate-950 font-black text-lg sm:text-xl border-2 border-yellow-200">
+          🚀 從初始之地開始冒險
+        </button>
+        <button id="loadSaveBtn" onclick="loadSavedGame()" class="hidden game-btn w-full sm:w-auto px-6 py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-base sm:text-lg border-2 border-emerald-300">
+          📂 繼續上次的存檔
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 對話框 & 半血劇情控制提示 ==================== -->
+  <div id="dialogueBox" class="hidden absolute bottom-28 sm:bottom-8 left-1/2 -translate-x-1/2 z-35 w-[94%] max-w-2xl bg-slate-900/95 border-4 border-amber-400 rounded-3xl p-4 sm:p-5 shadow-2xl">
+    <div class="flex items-center justify-between mb-1.5">
+      <span id="dialogueSpeaker" class="px-3 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black text-xs sm:text-sm">旁白</span>
+      <span id="scriptLockBadge" class="hidden px-2.5 py-0.5 rounded-full bg-rose-600 text-white font-black text-xs animate-pulse">🔒 劇情控制中（搖桿鎖定）</span>
+    </div>
+    <p id="dialogueText" class="text-sm sm:text-lg font-bold text-white leading-relaxed min-h-[3rem]">...</p>
+    <div class="mt-2 flex justify-end">
+      <button onclick="advanceDialogue()" class="game-btn px-5 py-2 rounded-xl bg-amber-400 text-slate-950 font-black text-sm">
+        繼續 (A鍵 / 點擊) ▶
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 戰鬥勝利 / 收服 / 小王掉落物彈窗 ==================== -->
+  <div id="victoryModal" class="hidden absolute inset-0 z-45 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="pop-banner max-w-md w-full bg-gradient-to-b from-amber-400 via-yellow-400 to-amber-500 p-1.5 rounded-3xl shadow-2xl">
+      <div class="bg-slate-900 rounded-[1.35rem] p-5 sm:p-6 text-center space-y-3.5">
+        <div id="victoryEmoji" class="text-5xl">🎉⚡🎉</div>
+        <h3 id="victoryTitle" class="text-xl sm:text-2xl font-black text-yellow-300">戰鬥勝利！</h3>
+        <p id="victoryDesc" class="text-xs sm:text-sm text-slate-200 font-bold leading-relaxed whitespace-pre-line"></p>
+        <div id="victoryDropBox" class="hidden bg-slate-800 border-2 border-cyan-400/70 rounded-2xl p-3 text-left space-y-1">
+          <div class="text-xs font-black text-cyan-300">🎁 小王掉落戰利品：</div>
+          <div id="victoryDropItem" class="text-sm sm:text-base font-black text-white"></div>
+          <div id="victoryDropRarity" class="text-xs font-bold"></div>
+        </div>
+        <button onclick="closeVictoryModal()" class="game-btn w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 font-black text-base sm:text-lg">
+          回到大地圖原本位置 ▶
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 獨立對戰場景 UI ==================== -->
+  <div id="battleOverlay" class="hidden absolute inset-0 z-25 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
+    <div class="flex flex-wrap justify-between items-start gap-2 mt-20 sm:mt-22">
+      <div class="pointer-events-auto bg-slate-900/92 border-2 border-cyan-400 rounded-2xl p-3 w-60 sm:w-72 shadow-xl">
+        <div class="flex justify-between items-center font-black text-sm sm:text-base text-cyan-300">
+          <span id="battlePlayerPartner">🔥 炭小侍</span>
+          <span id="battleComboText" class="text-xs bg-purple-600/60 px-2 py-0.5 rounded-full text-purple-200">連擊 x0</span>
+        </div>
+        <div class="w-full h-3 bg-slate-700 rounded-full overflow-hidden mt-1.5 border border-slate-500">
+          <div id="battlePlayerHpBar" class="h-full bg-emerald-400 transition-all duration-150" style="width: 100%"></div>
+        </div>
+        <div class="flex justify-between text-[11px] font-bold text-slate-300 mt-1">
+          <span id="battlePlayerHpNum">HP: 100/100</span>
+          <span id="battleAtkInfo" class="text-amber-300">⚔️攻:18 (0/5層)</span>
+        </div>
+      </div>
+
+      <div class="pointer-events-auto bg-slate-900/92 border-2 border-rose-500 rounded-2xl p-3 w-60 sm:w-72 shadow-xl">
+        <div class="flex justify-between items-center font-black text-sm sm:text-base text-rose-300">
+          <span id="battleEnemyName">❓ 神祕黑影</span>
+          <span id="battleEnemyTag" class="text-xs bg-rose-600/50 px-2 py-0.5 rounded-full text-rose-100">BOSS</span>
+        </div>
+        <div class="w-full h-3 bg-slate-700 rounded-full overflow-hidden mt-1.5 border border-slate-500">
+          <div id="battleEnemyHpBar" class="h-full bg-rose-500 transition-all duration-150" style="width: 100%"></div>
+        </div>
+        <div class="flex justify-between text-[11px] font-bold text-slate-300 mt-1">
+          <span id="battleEnemyHpNum">HP: 100/100</span>
+          <span id="battleCatchHint" class="text-emerald-300">可丟球收服！</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="battleBanner" class="self-center bg-slate-950/90 border-2 border-yellow-400 px-5 py-2 rounded-2xl text-yellow-300 font-black text-xs sm:text-base text-center shadow-lg max-w-xl">
+      輪到你出招！
+    </div>
+
+    <div id="battleControls" class="pointer-events-auto space-y-2 max-w-3xl w-full mx-auto mb-1">
+      <div class="grid grid-cols-3 gap-2">
+        <button onclick="activateHpDouble(); updateBattleUI();" class="game-btn bg-gradient-to-r from-rose-600 to-pink-600 text-white font-black py-2 px-2 rounded-xl border border-rose-200 text-xs sm:text-sm">
+          ❤️ 生命×2
+        </button>
+        <button onclick="stackAtkBuff(); updateBattleUI();" class="game-btn bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black py-2 px-2 rounded-xl border border-yellow-200 text-xs sm:text-sm">
+          ⚔️ 攻擊×2 (20秒/疊5層)
+        </button>
+        <button onclick="stackSpdBuff(); updateBattleUI();" class="game-btn bg-gradient-to-r from-sky-400 to-cyan-500 text-slate-950 font-black py-2 px-2 rounded-xl border border-cyan-100 text-xs sm:text-sm">
+          ⚡ 速度×2 (20秒/疊5層)
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+        <button onclick="battleAction('attack')" class="game-btn bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 font-black py-3 px-2 rounded-2xl border-2 border-yellow-200 text-xs sm:text-sm">
+          ⚔️ 連擊 (A)
+        </button>
+        <button onclick="battleAction('fire')" class="game-btn bg-gradient-to-b from-rose-500 to-red-600 text-white font-black py-3 px-2 rounded-2xl border-2 border-rose-200 text-xs sm:text-sm">
+          🔥 屬性大招 (X)
+        </button>
+        <button onclick="battleAction('catch')" id="catchBallBtn" class="game-btn bg-gradient-to-b from-red-500 via-white to-slate-200 text-slate-950 font-black py-3 px-2 rounded-2xl border-2 border-red-300 text-xs sm:text-sm">
+          🔴 丟球收服 (<span id="battleBallCount">6</span>)
+        </button>
+        <button onclick="battleAction('dodge')" class="game-btn bg-gradient-to-b from-sky-400 to-blue-600 text-white font-black py-3 px-2 rounded-2xl border-2 border-sky-200 text-xs sm:text-sm">
+          💨 閃避 (B)
+        </button>
+        <button onclick="battleAction('potion')" class="game-btn col-span-2 sm:col-span-1 bg-gradient-to-b from-emerald-400 to-teal-600 text-slate-950 font-black py-3 px-2 rounded-2xl border-2 border-emerald-200 text-xs sm:text-sm">
+          🧪 藥水 (<span id="battlePotionCount">3</span>)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 平板虛擬類比搖桿與大按鈕 ==================== -->
+  <div id="touchControls" class="hidden absolute bottom-5 left-5 right-5 z-20 pointer-events-none flex items-end justify-between">
+    <div id="joystickZone" class="pointer-events-auto relative w-36 h-36 sm:w-44 sm:h-44 rounded-full joystick-base flex items-center justify-center">
+      <div id="joystickKnob" class="joystick-knob w-16 h-16 sm:w-20 sm:h-20 rounded-full pointer-events-none"></div>
+    </div>
+
+    <div class="pointer-events-auto flex items-end gap-3 sm:gap-4 mb-1">
+      <button id="waterJetBtn" onclick="triggerWaterSpray()" class="hidden game-btn w-18 h-18 sm:w-20 sm:h-20 rounded-full bg-gradient-to-b from-cyan-300 to-blue-500 border-4 border-white text-slate-950 font-black text-xs sm:text-sm flex flex-col items-center justify-center animate-bounce">
+        <span class="text-xl">💦</span>
+        <span>噴水洗泥</span>
+      </button>
+      <button onclick="triggerDash()" class="game-btn w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-b from-sky-400 to-blue-600 border-4 border-sky-200 text-white font-black text-base sm:text-lg flex flex-col items-center justify-center">
+        <span>B</span>
+        <span class="text-[11px]">衝刺</span>
+      </button>
+      <button onclick="triggerInteract()" class="game-btn w-20 h-20 sm:w-22 sm:h-22 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 border-4 border-yellow-200 text-slate-950 font-black text-lg sm:text-xl flex flex-col items-center justify-center">
+        <span>A</span>
+        <span class="text-xs">互動/進門</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 洛托姆手機介面 ==================== -->
+  <div id="rotomModal" class="hidden absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="w-full max-w-2xl bg-gradient-to-b from-rose-600 via-red-600 to-rose-700 p-2.5 sm:p-3.5 rounded-[2.2rem] border-4 border-rose-300 shadow-2xl">
+      <div class="bg-slate-900 rounded-[1.8rem] p-4 sm:p-5 text-white max-h-[88vh] flex flex-col">
+        <div class="flex items-center justify-between border-b border-slate-700 pb-3 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="text-2xl">📱</span>
+            <div>
+              <h3 class="font-black text-base sm:text-lg text-rose-400">洛托姆手機 OS</h3>
+              <p class="text-[11px] text-slate-400">洛托！任務進度、收服隊伍、戰利品背包、回家導航與世界地圖都在這裡洛托！</p>
+            </div>
+          </div>
+          <button onclick="closeRotomPhone()" class="game-btn bg-slate-700 hover:bg-slate-600 px-3.5 py-1.5 rounded-xl font-black text-sm text-white">
+            ✕ 關閉
+          </button>
+        </div>
+
+        <div class="grid grid-cols-6 gap-1 mb-3">
+          <button onclick="switchRotomTab('quests')" id="tab-quests" class="rotom-tab py-2 px-1 rounded-xl font-black text-[10px] sm:text-xs bg-amber-400 text-slate-950">📋 任務</button>
+          <button onclick="switchRotomTab('pokedex')" id="tab-pokedex" class="rotom-tab py-2 px-1 rounded-xl font-black text-[10px] sm:text-xs bg-slate-800 text-slate-200">🔴 收服隊伍</button>
+          <button onclick="switchRotomTab('bag')" id="tab-bag" class="rotom-tab py-2 px-1 rounded-xl font-black text-[10px] sm:text-xs bg-slate-800 text-slate-200">🎒 戰利品</button>
+          <button onclick="switchRotomTab('home')" id="tab-home" class="rotom-tab py-2 px-1 rounded-xl font-black text-[10px] sm:text-xs bg-slate-800 text-slate-200">🏠 回家</button>
+          <button onclick="switchRotomTab('map')" id="tab-map" class="rotom-tab py-2 px-1 rounded-xl font-black text-[10px] sm:text-xs bg-slate-800 text-slate-200">🗺️ 地圖</button>
+          <button onclick="switchRotomTab('save')" id="tab-save" class="rotom-tab py-2 px-1 rounded-xl font-black text-[10px] sm:text-xs bg-slate-800 text-slate-200">💾 存檔/特別關</button>
+        </div>
+
+        <div id="rotomContent" class="overflow-y-auto flex-1 pr-1 space-y-3 text-sm"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 建築物與麵包店打工視窗 ==================== -->
+  <div id="buildingModal" class="hidden absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="w-full max-w-2xl bg-slate-900 border-4 border-amber-400 rounded-3xl p-4 sm:p-6 shadow-2xl max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-3 mb-3">
+        <div class="flex items-center gap-2.5">
+          <span id="buildingIcon" class="text-3xl">🏥</span>
+          <div>
+            <h3 id="buildingTitle" class="font-black text-lg sm:text-2xl text-amber-300">晨星市・寶可夢中心</h3>
+            <p id="buildingSubtitle" class="text-xs text-slate-300">購物補給與進化中心</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="bg-amber-500/20 border border-amber-400 px-2.5 py-1 rounded-xl text-yellow-300 font-black text-xs sm:text-sm">
+            ⭐ <span id="modalStarCoins">150</span>
+          </span>
+          <span class="bg-fuchsia-500/20 border border-fuchsia-400 px-2.5 py-1 rounded-xl text-fuchsia-300 font-black text-xs sm:text-sm">
+            ✨ <span id="modalShineCoins">20</span>
+          </span>
+          <button onclick="closeBuildingModal()" class="game-btn bg-slate-700 hover:bg-slate-600 px-3.5 py-1.5 rounded-xl font-black text-sm">
+            離開
+          </button>
+        </div>
+      </div>
+
+      <div id="buildingBody" class="overflow-y-auto flex-1 space-y-3 pr-1"></div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="fixed top-28 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // 1. 世界進程規劃：初始之地 I -> 初始之地 II -> 新城鎮・晨星市 -> 四色屬性域 -> 雲後聖域
+    // =========================================================================
+    const SAVE_KEY = 'morningstar_v5_zones';
+
+    const WORLD_W = 3800;
+    const WORLD_H = 2200;
+
+    // 玩家出生在「初始之地・起點林地」
+    const SPAWN_INIT_1 = { x: 240, y: 1380 };
+    // 通過兩段初始之地後抵達的新城鎮「晨星市」中心廣場
+    const TOWN_HOME_POS = { x: 2140, y: 1380 };
+
+    const UNLOCK_MILESTONES = [
+      { req: 30,  name: '麵包食物店（可打工賺星星幣！）' },
+      { req: 60,  name: '快遞站' },
+      { req: 100, name: '武器店' },
+      { req: 150, name: '競技場、冒險店、遊戲區' },
+      { req: 180, name: '夢幻釣魚場（之後無上限繼續救！）' }
+    ];
+
+    const MINI_BOSS_LOOT_POOL = [
+      { name: '星光徽章碎片', desc: '小王身上掉落的標準紀念物' },
+      { name: '晨星古樹葉片', desc: '散發淡淡草木清香的護身葉' },
+      { name: '深藍潮汐貝殼', desc: '能聽見海浪聲的精緻貝殼' },
+      { name: '熔岩黑曜石塊', desc: '火山深處冷卻而成的堅硬礦石' },
+      { name: '極光霜雪稜鏡', desc: '冰原小王守護的透明冰晶' }
+    ];
+
+    const RARITY_TYPES = [
+      { key: 'normal',       label: '正常的',     badge: '⚪ 正常的',     color: 'text-slate-200',  border: 'border-slate-500',  sellStars: 45 },
+      { key: 'crystallized', label: '結晶化的',   badge: '💎 結晶化的',   color: 'text-cyan-300',   border: 'border-cyan-400',   sellStars: 120 },
+      { key: 'forgotten',    label: '被遺忘的',   badge: '🔮 被遺忘的',   color: 'text-purple-300', border: 'border-purple-400', sellStars: 200 }
+    ];
+
+    let gameState = {
+      screen: 'title',
+      hero: 'potato',
+      partner: '炭小侍',
+      partnerSpecies: 'charcadet',
+      partnerForm: 'base',
+      hasElfilin: false,
+      reachedNewTown: false,        // 是否已穿過兩段初始之地抵達「新城鎮・晨星市」
+      villainIdentityKnown: false,
+      hp: 100,
+      maxHp: 100,
+      baseAtk: 18,
+      baseSpeed: 4.6,
+      atkBuffTimers: [],
+      spdBuffTimers: [],
+      starCoins: 150,
+      shineCoins: 20,
+      pokeballs: 6,
+      potions: 3,
+      skillScore: 0,
+      fireScore: 0,
+      pikachuTotal: 0,
+      mouthfulWater: 0,
+      muddyTimer: 0,
+      caughtPokemon: [],
+      bagItems: [],
+      cloudsCleared: false,
+      cloudAlpha: 1.0,
+      midBossDefeated: false,
+      mewtwoDefeated: false,
+      mewDefeated: false,
+      finalBossDefeated: false,
+      player: {
+        x: SPAWN_INIT_1.x,
+        y: SPAWN_INIT_1.y,
+        vx: 0,
+        vy: 0,
+        radius: 18,
+        facing: 1,
+        walkCycle: 0,
+        invulnTimer: 0
+      },
+      elfilinPos: { x: SPAWN_INIT_1.x - 32, y: SPAWN_INIT_1.y }
+    };
+
+    let dialogueQueue = [];
+    let currentDialogueCallback = null;
+    let scriptLocked = false;
+    let transitionAlpha = 0;
+    let waterProjectiles = [];
+
+    // =========================================================================
+    // 2. 增益疊加計算（生命×2 / 攻速×2 疊加5層20秒上限1000）
+    // =========================================================================
+    function getEffectiveAtk() {
+      const stacks = Math.min(5, gameState.atkBuffTimers.length);
+      return Math.min(1000, Math.round(gameState.baseAtk * Math.pow(2, stacks)));
+    }
+
+    function getEffectiveSpeed() {
+      const stacks = Math.min(5, gameState.spdBuffTimers.length);
+      return Math.min(1000, Number((gameState.baseSpeed * Math.pow(2, stacks)).toFixed(1)));
+    }
+
+    function activateHpDouble() {
+      gameState.maxHp = Math.min(99999, gameState.maxHp * 2);
+      gameState.hp = Math.min(gameState.maxHp, gameState.hp * 2);
+      updateHud();
+      showToast(`❤️ 生命力提升 ×2！目前 HP：${gameState.hp}/${gameState.maxHp}！`, 'bg-rose-950 border-rose-400 text-rose-200');
+    }
+
+    function stackAtkBuff() {
+      if (gameState.atkBuffTimers.length >= 5) {
+        gameState.atkBuffTimers.sort((a, b) => a.remaining - b.remaining);
+        gameState.atkBuffTimers[0].remaining = 20.0;
+        showToast(`⚔️ 攻擊力已達最高 5 層疊加（目前 ${getEffectiveAtk()}，上限 1000），已刷新 20 秒！`);
+      } else {
+        gameState.atkBuffTimers.push({ remaining: 20.0 });
+        showToast(`⚔️ 攻擊力 ×2 疊加第 ${gameState.atkBuffTimers.length}/5 層（20秒）！目前攻擊力：${getEffectiveAtk()}（上限1000）！`, 'bg-amber-950 border-amber-400 text-amber-200');
+      }
+      updateHud();
+    }
+
+    function stackSpdBuff() {
+      if (gameState.spdBuffTimers.length >= 5) {
+        gameState.spdBuffTimers.sort((a, b) => a.remaining - b.remaining);
+        gameState.spdBuffTimers[0].remaining = 20.0;
+        showToast(`⚡ 速度已達最高 5 層疊加（目前 ${getEffectiveSpeed()}，上限 1000），已刷新 20 秒！`);
+      } else {
+        gameState.spdBuffTimers.push({ remaining: 20.0 });
+        showToast(`⚡ 速度 ×2 疊加第 ${gameState.spdBuffTimers.length}/5 層（20秒）！目前速度：${getEffectiveSpeed()}（上限1000）！`, 'bg-cyan-950 border-cyan-400 text-cyan-200');
+      }
+      updateHud();
+    }
+
+    function hasIcePartner() {
+      return gameState.partnerForm === 'glaceon' || gameState.partner === '冰伊布';
+    }
+
+    // =========================================================================
+    // 3. 連續大地圖分區配置
+    //    - 左側 Zone 1：初始之地・起點林地 (x: 60 ~ 880, y: 1020 ~ 1720)
+    //    - 中左 Zone 2：初始之地・試煉前哨 (x: 920 ~ 1720, y: 1020 ~ 1720)
+    //    - 中央 Zone 3：新城鎮・晨星市 (x: 1780 ~ 2740, y: 1120 ~ 1640)
+    //    - 四周 Zone 4：四色屬性域（紫毒 / 藍水 / 白冰 / 紅岩漿）＋ 北方雲層聖域
+    // =========================================================================
+    const INITIAL_CAMPS = [
+      { id: 'camp_heal', name: '初始營地帳篷', icon: '⛺', x: 180, y: 1260, w: 92, h: 74, color: '#10b981', desc: '在出發前往新城鎮前，隨時可以在這裡免費補滿體力！' }
+    ];
+
+    const BUILDINGS = [
+      { id: 'home',      name: '主角的新家', icon: '🏠', req: 0,   x: 2080, y: 1240, w: 96,  h: 78, color: '#f59e0b', desc: '新城鎮・晨星市的家！躺上床鋪立刻補滿 100% 體力！' },
+      { id: 'center',    name: '寶可夢中心', icon: '🏥', req: 0,   x: 2230, y: 1240, w: 112, h: 78, color: '#ef4444', desc: '購買精靈球、藥水、進化石與強化道具！' },
+      { id: 'bakery',    name: '麵包食物店', icon: '🥐', req: 30,  x: 1930, y: 1240, w: 96,  h: 78, color: '#fbbf24', desc: '救回 30 隻皮卡丘開張！可買麵包也能「打工賺星星幣」！' },
+      { id: 'express',   name: '快遞站',     icon: '📦', req: 60,  x: 1930, y: 1410, w: 96,  h: 78, color: '#38bdf8', desc: '救回 60 隻皮卡丘開張！寄送包裹到皮卡丘家賺星星幣！' },
+      { id: 'weapon',    name: '武器店',     icon: '⚔️', req: 100, x: 2080, y: 1410, w: 96,  h: 78, color: '#a855f7', desc: '救回 100 隻皮卡丘開張！強化基礎攻擊力與進化共鳴！' },
+      { id: 'arena',     name: '競技場',     icon: '🏟️', req: 150, x: 2230, y: 1410, w: 102, h: 78, color: '#f43f5e', desc: '救回 150 隻皮卡丘開張！競技場獎勵比較普通喔！' },
+      { id: 'adventure', name: '冒險店',     icon: '🧭', req: 150, x: 2380, y: 1240, w: 96,  h: 78, color: '#10b981', desc: '救回 150 隻皮卡丘開張！可用⭐星星幣或✨星耀幣買神裝！' },
+      { id: 'gamezone',  name: '遊戲區',     icon: '🕹️', req: 150, x: 2380, y: 1410, w: 96,  h: 78, color: '#ec4899', desc: '救回 150 隻皮卡丘開張！小遊戲樂園賺星星幣！' },
+      { id: 'fishing',   name: '夢幻釣魚場', icon: '🎣', req: 180, x: 2530, y: 1325, w: 105, h: 86, color: '#06b6d4', desc: '救回 180 隻皮卡丘解鎖！之後無上限繼續救！' }
+    ];
+
+    // 四色屬性地形（圍繞在初始之地與晨星市外圍）
+    const TERRAIN_ZONES = [
+      { type: 'poison', name: '紫色毒沼澤（踩到直接扣血）', x: 180,  y: 1760, w: 1460, h: 360, color: '#6b21a8', border: '#c084fc' },
+      { type: 'water',  name: '藍色水域（湖泊/河流/海洋）', x: 2860, y: 920,  w: 840,  h: 1160,color: '#0284c7', border: '#38bdf8' },
+      { type: 'water',  name: '晨星南河',                   x: 1760, y: 1760, w: 1040, h: 320, color: '#0369a1', border: '#7dd3fc' },
+      { type: 'ice',    name: '白色冰原區（超滑溜冰場）',   x: 240,  y: 470,  w: 1460, h: 430, color: '#e0f2fe', border: '#ffffff' },
+      { type: 'lava',   name: '紅色岩漿區（冰伊布可滑過）', x: 1840, y: 470,  w: 1760, h: 430, color: '#dc2626', border: '#fca5a5' }
+    ];
+
+    // 噴水水管（初始之地起點就有，走過去吸入水變「水球塞滿嘴」鼓鼓的！）
+    const WATER_PIPES = [
+      { id: 'pipe1', x: 430,  y: 1240, dirX: 0,  dirY: 1, label: '🚿 噴水水管（走過去吸滿水變水球塞滿嘴！）' },
+      { id: 'pipe2', x: 1120, y: 1220, dirX: 0,  dirY: 1, label: '🚿 噴水水管' },
+      { id: 'pipe3', x: 1880, y: 1160, dirX: 0,  dirY: 1, label: '🚿 晨星市噴水水管' }
+    ];
+
+    // 咖啡色烏泥灘（用水球塞滿嘴噴水可沖洗乾淨並賺星星幣！）
+    let BROWN_MUD_PUDDLES = [
+      { id: 'mud1', x: 520,  y: 1380, r: 42, cleaned: false, respawn: 0 },
+      { id: 'mud2', x: 640,  y: 1420, r: 38, cleaned: false, respawn: 0 },
+      { id: 'mud3', x: 1210, y: 1370, r: 44, cleaned: false, respawn: 0 },
+      { id: 'mud4', x: 1850, y: 1350, r: 40, cleaned: false, respawn: 0 },
+      { id: 'mud5', x: 2150, y: 1560, r: 42, cleaned: false, respawn: 0 }
+    ];
+
+    // 特別關卡傳送門（位於初始之地 II 與北方冰原，進入賺「✨ 星耀幣」！）
+    const SPECIAL_PORTALS = [
+      { id: 'sp1', name: '🌟 特別關卡：試煉前哨星耀塔', x: 1520, y: 1540, rewardShine: 35, enemyName: '星耀守護者・路卡利歐', species: 'lucario', hp: 140, atk: 14 },
+      { id: 'sp2', name: '🌟 特別關卡：極光星耀神殿',   x: 920,  y: 680,  rewardShine: 55, enemyName: '星耀幻影・拉帝亞斯',   species: 'latias',  hp: 175, atk: 17 }
+    ];
+
+    const WHIRLPOOLS = [
+      { x: 3060, y: 1140, r: 46, angle: 0 },
+      { x: 3420, y: 1440, r: 52, angle: 1.5 },
+      { x: 3120, y: 1780, r: 48, angle: 3.1 },
+      { x: 2240, y: 1920, r: 40, angle: 0.8 }
+    ];
+
+    // 怪物配置（依序分布在初始之地 I -> 初始之地 II -> 新城鎮晨星市外圍 -> 四色區域 -> 雲層聖域）
+    let WORLD_ENEMIES = [
+      // --- Zone 1: 初始之地・起點林地 ---
+      { id: 'm_init1_a', kind: 'minion', species: 'sprigatito', aiType: 'leap',   name: '林地新葉喵',           x: 680,  y: 1250, homeX: 680,  homeY: 1250, range: 75,  phase: 0.3, zone: 'grass', hp: 58,  atk: 8,  respawn: 0 },
+      { id: 'm_init1_b', kind: 'minion', species: 'sobble',     aiType: 'zigzag', name: '溪邊淚眼蜥',           x: 740,  y: 1520, homeX: 740,  homeY: 1520, range: 80,  phase: 1.4, zone: 'grass', hp: 62,  atk: 9,  respawn: 0 },
+      { id: 'mb_init1',  kind: 'stageboss', species: 'pikachu', aiType: 'orbit',  name: '起點林地守護者（+3皮卡丘）', x: 830, y: 1380, homeX: 830, homeY: 1380, range: 45, phase: 0.6, zone: 'grass', hp: 95, atk: 11, respawn: 0 },
+
+      // --- Zone 2: 初始之地・試煉前哨（通往新城鎮晨星市的必經之地！） ---
+      { id: 'event_elfilin', kind: 'elfilin_event', species: 'elfilin', aiType: 'hover', name: '搶奪者小隊（抓著艾菲靈！）', x: 1180, y: 1460, homeX: 1180, homeY: 1460, range: 18, phase: 0, zone: 'grass', hp: 98, atk: 11, respawn: 0 },
+      { id: 'm_init2_a', kind: 'minion',   species: 'pikachu',  aiType: 'zigzag', name: '前哨巡邏皮卡丘',       x: 1360, y: 1220, homeX: 1360, homeY: 1220, range: 85,  phase: 0.9, zone: 'grass', hp: 68,  atk: 10, respawn: 0 },
+      { id: 'mb_init2',  kind: 'miniboss', species: 'eevee',    aiType: 'orbit',  name: '前哨小王・伊布隊長',   x: 1620, y: 1380, homeX: 1620, homeY: 1380, range: 55,  phase: 1.2, zone: 'grass', hp: 115, atk: 13, respawn: 0 },
+
+      // --- 紫色毒沼澤（毒沼巨蠍：瞬移突襲） ---
+      { id: 'm_poison1', kind: 'minion',   species: 'scorpion', aiType: 'teleport', name: '毒沼巨蠍',           x: 680,  y: 1920, homeX: 680,  homeY: 1920, range: 120, phase: 0.5, zone: 'poison', hp: 82,  atk: 12, respawn: 0 },
+      { id: 'mb_poison', kind: 'miniboss', species: 'scorpion', aiType: 'teleport', name: '毒沼小王・劇毒蠍王', x: 1280, y: 1940, homeX: 1280, homeY: 1940, range: 130, phase: 1.1, zone: 'poison', hp: 130, atk: 15, respawn: 0 },
+
+      // --- 藍色水域（淚眼蜥、傑尼龜、暴鯉龍：S型波浪俯衝） ---
+      { id: 'm_water1', kind: 'minion',   species: 'sobble',   aiType: 'swave', name: '水域淚眼蜥',       x: 3040, y: 1320, homeX: 3040, homeY: 1320, range: 110, phase: 0.9, zone: 'water', hp: 78,  atk: 11, respawn: 0 },
+      { id: 'm_water2', kind: 'minion',   species: 'squirtle', aiType: 'spin',  name: '浪花傑尼龜',       x: 3380, y: 1660, homeX: 3380, homeY: 1660, range: 105, phase: 2.6, zone: 'water', hp: 80,  atk: 12, respawn: 0 },
+      { id: 'mb_water', kind: 'miniboss', species: 'gyarados', aiType: 'swave', name: '海域小王・暴鯉龍',   x: 3440, y: 1120, homeX: 3440, homeY: 1120, range: 120, phase: 1.7, zone: 'water', hp: 135, atk: 15, respawn: 0 },
+
+      // --- 白色冰原（冰原霜狼：蓄力飛撲跳躍） ---
+      { id: 'm_ice1',   kind: 'minion',   species: 'frostwolf', aiType: 'leap',  name: '冰原霜狼',           x: 620,  y: 680,  homeX: 620,  homeY: 680,  range: 130, phase: 0.3, zone: 'ice',   hp: 85,  atk: 12, respawn: 0 },
+      { id: 'mb_ice',   kind: 'miniboss', species: 'glaceon',   aiType: 'orbit', name: '冰原小王・極光冰伊布', x: 1380, y: 660, homeX: 1380, homeY: 660, range: 85,  phase: 2.0, zone: 'ice',   hp: 138, atk: 16, respawn: 0 },
+
+      // --- 紅色岩漿區（岩漿翼龍：高空盤旋俯衝） ---
+      { id: 'm_lava1',  kind: 'minion',   species: 'wyvern',    aiType: 'orbit',  name: '岩漿翼龍',           x: 2560, y: 680,  homeX: 2560, homeY: 680,  range: 110, phase: 1.2, zone: 'lava',  hp: 90,  atk: 13, respawn: 0 },
+      { id: 'mb_lava',  kind: 'miniboss', species: 'armarouge', aiType: 'zigzag', name: '火山小王・炎鎧戰士', x: 3220, y: 660,  homeX: 3220, homeY: 660,  range: 85,  phase: 0.4, zone: 'lava',  hp: 145, atk: 16, respawn: 0 },
+
+      // --- 北方關口中頭目（打敗後雲層飄開！） ---
+      { id: 'midboss',  kind: 'stageboss', species: 'ceruledge', aiType: 'zigzag', name: '暗影劍士（中頭目）', x: 2140, y: 950, homeX: 2140, homeY: 950, range: 55, phase: 0, zone: 'grass', hp: 145, atk: 16, respawn: 0 },
+
+      // --- 雲層飄開後的超夢、夢幻與幕後黑手 ---
+      { id: 'mewtwo',    kind: 'stageboss', species: 'mewtwo',  aiType: 'teleport', name: '傳說寶可夢・超夢', x: 1420, y: 230, homeX: 1420, homeY: 230, range: 70, phase: 0.5, zone: 'cloud', hp: 185, atk: 19, respawn: 0 },
+      { id: 'mew',       kind: 'stageboss', species: 'mew',     aiType: 'orbit',    name: '幻之寶可夢・夢幻', x: 2860, y: 230, homeX: 2860, homeY: 230, range: 85, phase: 1.8, zone: 'cloud', hp: 170, atk: 18, respawn: 0 },
+      { id: 'finalboss', kind: 'finalboss', species: 'villain', aiType: 'teleport', name: '幕後大壞蛋（最終決戰）', x: 2140, y: 180, homeX: 2140, homeY: 180, range: 50, phase: 0, zone: 'cloud', hp: 230, atk: 22, respawn: 0 }
+    ];
+
+    // =========================================================================
+    // 4. 精細多部位向量繪圖引擎（拒絕敷衍圓球！）
+    // =========================================================================
+    function drawCharacterModel(ctx, species, x, y, scale = 1, time = 0, options = {}) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+
+      const bob = Math.sin(time * 5.5) * 2.5;
+      const walkSwing = options.moving ? Math.sin(time * 12) * 5 : 0;
+
+      // 腳底投影
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, 18, 15, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (species === 'potato' || species === 'fish') {
+        const isPotato = species === 'potato';
+        const coatColor = isPotato ? '#d97706' : '#0284c7';
+        const hatColor = isPotato ? '#92400e' : '#0369a1';
+        const accentColor = isPotato ? '#fde047' : '#7dd3fc';
+
+        ctx.translate(0, bob);
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.roundRect(-8, 10 + walkSwing * 0.5, 6, 8, 3);
+        ctx.roundRect(2, 10 - walkSwing * 0.5, 6, 8, 3);
+        ctx.fill();
+
+        ctx.fillStyle = coatColor;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-11, -3, 22, 15, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.roundRect(-10, -4, 20, 4.5, 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fed7aa';
+        ctx.beginPath();
+        ctx.arc(0, -12, 10.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(-3.5, -11.5, 1.8, 0, Math.PI * 2);
+        ctx.arc(3.5, -11.5, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = hatColor;
+        ctx.beginPath();
+        ctx.arc(0, -15, 11, Math.PI, 0);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(0, -15, 14, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(12, 4);
+        ctx.lineTo(18, -12);
+        ctx.stroke();
+      }
+      else if (species === 'elfilin') {
+        // 艾菲靈：藍綠色小兔小老鼠、超大尖耳朵（左耳有破掉缺口）、水藍色水汪汪大眼睛、金尾尖
+        ctx.translate(0, bob - 3);
+
+        ctx.strokeStyle = '#14b8a6';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(9, 8);
+        ctx.quadraticCurveTo(21, 3, 18, -5);
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(18, -5, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 右側完整大耳朵
+        ctx.fillStyle = '#2dd4bf';
+        ctx.strokeStyle = '#115e59';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(8.5, -21, 6, 15, 0.28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fbcfe8';
+        ctx.beginPath();
+        ctx.ellipse(8.5, -21, 3, 9.5, 0.28, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 左側破掉的大耳朵
+        ctx.fillStyle = '#2dd4bf';
+        ctx.beginPath();
+        ctx.moveTo(-4, -10);
+        ctx.quadraticCurveTo(-16, -24, -12, -34);
+        ctx.lineTo(-7.5, -28);
+        ctx.lineTo(-9.5, -23.5);
+        ctx.lineTo(-4.5, -25.5);
+        ctx.quadraticCurveTo(-1, -18, -2, -10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#5eead4';
+        ctx.beginPath();
+        ctx.ellipse(0, 6, 10, 9.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#2dd4bf';
+        ctx.beginPath();
+        ctx.arc(0, -4.5, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        for (const ex of [-4.6, 4.6]) {
+          ctx.fillStyle = '#0c4a6e';
+          ctx.beginPath();
+          ctx.ellipse(ex, -4.5, 3.6, 4.3, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.ellipse(ex, -4.0, 2.9, 3.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(ex - 1.0, -5.6, 1.5, 0, Math.PI * 2);
+          ctx.arc(ex + 1.1, -2.6, 0.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      else if (species === 'pikachu') {
+        ctx.translate(0, bob);
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#713f12';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(8, 8);
+        ctx.lineTo(18, 2);
+        ctx.lineTo(14, -3);
+        ctx.lineTo(24, -11);
+        ctx.lineTo(17, -15);
+        ctx.lineTo(10, -5);
+        ctx.lineTo(13, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        for (const dir of [-1, 1]) {
+          ctx.save();
+          ctx.translate(dir * 6, -12);
+          ctx.rotate(dir * 0.35);
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.ellipse(0, -9, 3.5, 11, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath();
+          ctx.ellipse(0, -16, 2.8, 4.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.roundRect(-10, -12, 20, 24, 9);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(-6.5, -3, 2.6, 0, Math.PI * 2);
+        ctx.arc(6.5, -3, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(-4, -7, 2, 0, Math.PI * 2);
+        ctx.arc(4, -7, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      else if (species === 'charcadet' || species === 'ceruledge' || species === 'armarouge') {
+        ctx.translate(0, bob);
+        const isCeruledge = species === 'ceruledge';
+        const isArmarouge = species === 'armarouge';
+        const armorCol = isCeruledge ? '#312e81' : (isArmarouge ? '#dc2626' : '#1e293b');
+        const flameCol = isCeruledge ? '#38bdf8' : '#fb923c';
+
+        ctx.fillStyle = flameCol;
+        ctx.beginPath();
+        ctx.moveTo(-6, -15);
+        ctx.lineTo(0, -30 - Math.sin(time * 10) * 3);
+        ctx.lineTo(6, -15);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = armorCol;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-11, -4, 22, 17, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, -11, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = isCeruledge ? '#7dd3fc' : '#fde047';
+        ctx.beginPath();
+        ctx.ellipse(-3.5, -11, 2.4, 1.5, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(3.5, -11, 2.4, 1.5, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (isCeruledge) {
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.moveTo(-12, 2); ctx.lineTo(-26, -10); ctx.lineTo(-14, 8); ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(12, 2); ctx.lineTo(26, -10); ctx.lineTo(14, 8); ctx.fill();
+        } else if (isArmarouge) {
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.roundRect(-18, -6, 8, 12, 3);
+          ctx.roundRect(10, -6, 8, 12, 3);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      else if (['eevee', 'vaporeon', 'flareon', 'jolteon', 'glaceon', 'espeon', 'umbreon'].includes(species)) {
+        ctx.translate(0, bob);
+        const palette = {
+          eevee:    { body: '#b45309', ruff: '#fef3c7', ear: '#92400e' },
+          vaporeon: { body: '#0284c7', ruff: '#e0f2fe', ear: '#fde047' },
+          flareon:  { body: '#ea580c', ruff: '#fef08a', ear: '#c2410c' },
+          jolteon:  { body: '#eab308', ruff: '#ffffff', ear: '#ca8a04' },
+          glaceon:  { body: '#38bdf8', ruff: '#bae6fd', ear: '#0284c7' },
+          espeon:   { body: '#e879f9', ruff: '#fae8ff', ear: '#c026d3' },
+          umbreon:  { body: '#1e293b', ruff: '#facc15', ear: '#0f172a' }
+        }[species] || { body: '#b45309', ruff: '#fef3c7', ear: '#92400e' };
+
+        ctx.fillStyle = palette.body;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(13, 5, 9, 6, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        for (const dir of [-1, 1]) {
+          ctx.save();
+          ctx.translate(dir * 6, -12);
+          ctx.rotate(dir * 0.32);
+          ctx.fillStyle = palette.ear;
+          ctx.beginPath();
+          ctx.ellipse(0, -9, 3.8, 11, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.fillStyle = palette.body;
+        ctx.beginPath();
+        ctx.roundRect(-10, -10, 20, 22, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = palette.ruff;
+        ctx.beginPath();
+        ctx.ellipse(0, 1, 11, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(-4, -6, 2, 0, Math.PI * 2);
+        ctx.arc(4, -6, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      else if (species === 'sprigatito' || species === 'sobble') {
+        ctx.translate(0, bob);
+        const isCat = species === 'sprigatito';
+        ctx.fillStyle = isCat ? '#4ade80' : '#38bdf8';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+
+        if (isCat) {
+          ctx.beginPath();
+          ctx.moveTo(-10, -10); ctx.lineTo(-12, -23); ctx.lineTo(-2, -14); ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(10, -10); ctx.lineTo(12, -23); ctx.lineTo(2, -14); ctx.fill(); ctx.stroke();
+        } else {
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.moveTo(0, -13); ctx.lineTo(0, -26); ctx.lineTo(7, -15); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#38bdf8';
+        }
+
+        ctx.beginPath();
+        ctx.roundRect(-10, -12, 20, 23, 9);
+        ctx.fill();
+        ctx.stroke();
+
+        if (isCat) {
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath();
+          ctx.ellipse(0, -5, 8, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(-4, -6, 2.2, 0, Math.PI * 2);
+        ctx.arc(4, -6, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      else if (species === 'scorpion') {
+        ctx.strokeStyle = '#a855f7';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(0, 4);
+        ctx.quadraticCurveTo(18, -18, 2, -24);
+        ctx.stroke();
+        ctx.fillStyle = '#bef264';
+        ctx.beginPath();
+        ctx.arc(2, -24, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#7e22ce';
+        ctx.strokeStyle = '#1e1b4b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(-15, -4, 6, 4.5, -0.4, 0, Math.PI * 2);
+        ctx.ellipse(15, -4, 6, 4.5, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 11, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(-4, 0, 1.8, 0, Math.PI * 2);
+        ctx.arc(4, 0, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      else if (species === 'gyarados' || species === 'squirtle') {
+        ctx.translate(0, bob);
+        if (species === 'gyarados') {
+          ctx.beginPath();
+          ctx.moveTo(-16, 12);
+          ctx.quadraticCurveTo(-6, -12, 6, 6);
+          ctx.quadraticCurveTo(16, 16, 12, -12);
+          ctx.lineWidth = 10;
+          ctx.strokeStyle = '#0284c7';
+          ctx.stroke();
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(10, -13, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(12, -14, 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#92400e';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(2, 4, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(-4, -6, 8.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      else if (species === 'frostwolf' || species === 'wyvern') {
+        ctx.translate(0, bob);
+        if (species === 'frostwolf') {
+          ctx.fillStyle = '#e0f2fe';
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 2;
+          ctx.fillRect(-12, 6, 4, 10);
+          ctx.fillRect(8, 6, 4, 10);
+          ctx.beginPath();
+          ctx.roundRect(-14, -4, 26, 12, 5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(-11, -8, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(-15, -14); ctx.lineTo(-14, -23); ctx.lineTo(-9, -15); ctx.fill(); ctx.stroke();
+        } else {
+          ctx.fillStyle = '#dc2626';
+          ctx.strokeStyle = '#450a0a';
+          ctx.lineWidth = 2;
+          const flap = Math.sin(time * 12) * 6;
+          ctx.beginPath();
+          ctx.moveTo(-4, -2); ctx.lineTo(-26, -14 + flap); ctx.lineTo(-16, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(4, -2); ctx.lineTo(26, -14 + flap); ctx.lineTo(16, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 9, 13, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      else {
+        ctx.translate(0, bob);
+        const isVillain = species === 'villain';
+        const bodyCol = species === 'mewtwo' ? '#e9d5ff' : (species === 'mew' ? '#f9a8d4' : (isVillain ? '#1e1b4b' : '#38bdf8'));
+        ctx.fillStyle = bodyCol;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+
+        ctx.beginPath();
+        ctx.moveTo(0, 8);
+        ctx.quadraticCurveTo(22, 14, 16, -6);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = species === 'mewtwo' ? '#9333ea' : (isVillain ? '#ef4444' : '#f472b6');
+        ctx.stroke();
+
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.roundRect(-10, -6, 20, 20, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, -13, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(-8, -19); ctx.lineTo(-10, -27); ctx.lineTo(-3, -21); ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(8, -19); ctx.lineTo(10, -27); ctx.lineTo(3, -21); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = isVillain ? '#ef4444' : '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(-3.5, -13, 2, 0, Math.PI * 2);
+        ctx.arc(3.5, -13, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 水球塞滿嘴鼓鼓效果
+      if (options.mouthfulWater > 0) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.78)';
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 4, 24 + Math.sin(time * 10) * 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+        ctx.beginPath();
+        ctx.ellipse(-7, -3, 6, 3.5, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 咖啡色烏泥沾染效果
+      if (options.muddyTimer > 0) {
+        ctx.fillStyle = '#78350f';
+        ctx.beginPath();
+        ctx.arc(-8, 10, 4, 0, Math.PI * 2);
+        ctx.arc(7, 8, 4.5, 0, Math.PI * 2);
+        ctx.arc(0, 14, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 5. 提示氣泡與主角選擇
+    // =========================================================================
+    function showToast(msg, colorClass = 'bg-slate-900 border-yellow-400 text-yellow-200') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = `px-4 py-2 rounded-2xl border-2 font-black text-xs sm:text-sm shadow-xl transition-all duration-300 ${colorClass}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-10px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2700);
+    }
+
+    function selectCharacter(heroKey) {
+      gameState.hero = heroKey;
+      const pCard = document.getElementById('card-potato');
+      const fCard = document.getElementById('card-fish');
+      const pCheck = document.getElementById('check-potato');
+      const fCheck = document.getElementById('check-fish');
+
+      if (heroKey === 'potato') {
+        pCard.className = 'cursor-pointer rounded-2xl p-4 border-4 border-amber-400 bg-gradient-to-br from-amber-950/80 to-slate-800/90 transition-all';
+        fCard.className = 'cursor-pointer rounded-2xl p-4 border-2 border-slate-600 bg-slate-800/70 transition-all';
+        pCheck.classList.remove('hidden');
+        fCheck.classList.add('hidden');
+      } else {
+        fCard.className = 'cursor-pointer rounded-2xl p-4 border-4 border-cyan-400 bg-gradient-to-br from-cyan-950/80 to-slate-800/90 transition-all';
+        pCard.className = 'cursor-pointer rounded-2xl p-4 border-2 border-slate-600 bg-slate-800/70 transition-all';
+        fCheck.classList.remove('hidden');
+        pCheck.classList.add('hidden');
+      }
+    }
+
+    window.addEventListener('load', () => {
+      if (localStorage.getItem(SAVE_KEY)) {
+        document.getElementById('loadSaveBtn').classList.remove('hidden');
+      }
+      resizeCanvas();
+      requestAnimationFrame(gameLoop);
+    });
+
+    function startNewGame() {
+      const chosenHero = gameState.hero;
+      const initSpecies = chosenHero === 'potato' ? 'charcadet' : 'eevee';
+      const initName = chosenHero === 'potato' ? '炭小侍' : '伊布';
+
+      gameState = {
+        screen: 'intro_battle',
+        hero: chosenHero,
+        partner: initName,
+        partnerSpecies: initSpecies,
+        partnerForm: 'base',
+        hasElfilin: false,
+        reachedNewTown: false,
+        villainIdentityKnown: false,
+        hp: 100,
+        maxHp: 100,
+        baseAtk: 18,
+        baseSpeed: 4.6,
+        atkBuffTimers: [],
+        spdBuffTimers: [],
+        starCoins: 150,
+        shineCoins: 20,
+        pokeballs: 6,
+        potions: 3,
+        skillScore: 0,
+        fireScore: 0,
+        pikachuTotal: 0,
+        mouthfulWater: 0,
+        muddyTimer: 0,
+        caughtPokemon: [{ name: initName, species: initSpecies, tag: '初始搭檔' }],
+        bagItems: [],
+        cloudsCleared: false,
+        cloudAlpha: 1.0,
+        midBossDefeated: false,
+        mewtwoDefeated: false,
+        mewDefeated: false,
+        finalBossDefeated: false,
+        player: { x: SPAWN_INIT_1.x, y: SPAWN_INIT_1.y, vx: 0, vy: 0, radius: 18, facing: 1, walkCycle: 0, invulnTimer: 0 },
+        elfilinPos: { x: SPAWN_INIT_1.x - 32, y: SPAWN_INIT_1.y }
+      };
+
+      document.getElementById('titleScreen').classList.add('hidden');
+      document.getElementById('topHud').classList.remove('hidden');
+      updateHud();
+
+      startDialogue([
+        { speaker: '旁白', text: '這裡是【初始之地・起點林地】！遠方的新城鎮【晨星市】遭到神祕黑影襲擊，無數皮卡丘與水藍大耳朵的【艾菲靈】被抓走了！' },
+        { speaker: chosenHero === 'potato' ? '🧑‍🌾 小土豆' : '🧢 魚寶寶', text: `站住！快把皮卡丘和艾菲靈放開！上吧，${gameState.partner}！` },
+        { speaker: '❓ 神祕黑影', text: '哼哼哼……想追去新城鎮？先在初始之地接我幾招試試看吧！' }
+      ], () => {
+        startBattle({
+          id: 'intro_boss',
+          kind: 'intro',
+          species: 'villain',
+          name: '❓ 神祕黑影（身分未知）',
+          tag: '半血觸發劇情',
+          hp: 100,
+          maxHp: 100,
+          atk: 10,
+          isIntroScripted: true,
+          catchable: false,
+          zone: 'grass'
+        });
+      });
+    }
+
+    function loadSavedGame() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        gameState = { ...gameState, ...parsed, screen: 'world' };
+        document.getElementById('titleScreen').classList.add('hidden');
+        document.getElementById('topHud').classList.remove('hidden');
+        document.getElementById('touchControls').classList.remove('hidden');
+        document.getElementById('zoneBanner').classList.remove('hidden');
+        document.getElementById('overworldBuffBar').classList.remove('hidden');
+        updateHud();
+        showToast('📂 存檔讀取成功！繼續冒險吧！', 'bg-emerald-900 border-emerald-400 text-emerald-200');
+      } catch (e) {
+        showToast('存檔讀取失敗，請開始新冒險！');
+      }
+    }
+
+    // =========================================================================
+    // 6. 對話框與劇情鎖定系統
+    // =========================================================================
+    function startDialogue(lines, onComplete) {
+      dialogueQueue = [...lines];
+      currentDialogueCallback = onComplete || null;
+      document.getElementById('dialogueBox').classList.remove('hidden');
+      showNextDialogueLine();
+    }
+
+    function showNextDialogueLine() {
+      if (dialogueQueue.length === 0) {
+        document.getElementById('dialogueBox').classList.add('hidden');
+        document.getElementById('scriptLockBadge').classList.add('hidden');
+        scriptLocked = false;
+        if (currentDialogueCallback) {
+          const cb = currentDialogueCallback;
+          currentDialogueCallback = null;
+          cb();
+        }
+        return;
+      }
+      const line = dialogueQueue.shift();
+      document.getElementById('dialogueSpeaker').textContent = line.speaker;
+      document.getElementById('dialogueText').textContent = line.text;
+      if (line.locked) {
+        scriptLocked = true;
+        document.getElementById('scriptLockBadge').classList.remove('hidden');
+      } else {
+        scriptLocked = false;
+        document.getElementById('scriptLockBadge').classList.add('hidden');
+      }
+    }
+
+    function advanceDialogue() {
+      if (!document.getElementById('dialogueBox').classList.contains('hidden')) {
+        showNextDialogueLine();
+      }
+    }
+
+    // =========================================================================
+    // 7. 獨立對戰場景
+    // =========================================================================
+    let currentBattle = null;
+    let battleAnimTimer = 0;
+    let playerFlash = 0;
+    let enemyFlash = 0;
+
+    function startBattle(enemyConfig) {
+      transitionAlpha = 1.0;
+      gameState.screen = 'battle';
+      currentBattle = {
+        ...enemyConfig,
+        combo: 0,
+        dodging: false,
+        turnBusy: false
+      };
+
+      document.getElementById('touchControls').classList.add('hidden');
+      document.getElementById('zoneBanner').classList.add('hidden');
+      document.getElementById('overworldBuffBar').classList.add('hidden');
+      document.getElementById('battleOverlay').classList.remove('hidden');
+      document.getElementById('battleControls').classList.remove('hidden');
+
+      updateBattleUI();
+      const cheerText = gameState.hasElfilin ? '（🩵 艾菲靈在旁水汪汪地為你加油！）' : '';
+      document.getElementById('battleBanner').textContent = `切換至對戰場景！【${currentBattle.name}】出現了！${cheerText}`;
+    }
+
+    function updateBattleUI() {
+      if (!currentBattle) return;
+      document.getElementById('battlePlayerPartner').textContent = `${getPartnerIcon()} ${gameState.partner}`;
+      document.getElementById('battleComboText').textContent = `連擊 x${currentBattle.combo}`;
+      const pPct = Math.max(0, Math.min(100, (gameState.hp / gameState.maxHp) * 100));
+      document.getElementById('battlePlayerHpBar').style.width = `${pPct}%`;
+      document.getElementById('battlePlayerHpNum').textContent = `HP: ${gameState.hp}/${gameState.maxHp}`;
+      document.getElementById('battleAtkInfo').textContent = `⚔️攻:${getEffectiveAtk()} (${gameState.atkBuffTimers.length}/5層)`;
+
+      document.getElementById('battleEnemyName').textContent = currentBattle.name;
+      document.getElementById('battleEnemyTag').textContent = currentBattle.tag;
+      const ePct = Math.max(0, Math.min(100, (currentBattle.hp / currentBattle.maxHp) * 100));
+      document.getElementById('battleEnemyHpBar').style.width = `${ePct}%`;
+      document.getElementById('battleEnemyHpNum').textContent = `HP: ${currentBattle.hp}/${currentBattle.maxHp}`;
+      document.getElementById('battleCatchHint').textContent = currentBattle.catchable === false ? '劇情首領無法收服' : '血越低越容易收服！';
+      document.getElementById('battleBallCount').textContent = gameState.pokeballs;
+      document.getElementById('battlePotionCount').textContent = gameState.potions;
+    }
+
+    function battleAction(actionType) {
+      if (!currentBattle || currentBattle.turnBusy || scriptLocked) return;
+      currentBattle.turnBusy = true;
+
+      if (actionType === 'catch') {
+        if (currentBattle.catchable === false) {
+          document.getElementById('battleBanner').textContent = '❌ 這位對手現在無法用精靈球收服！';
+          currentBattle.turnBusy = false;
+          return;
+        }
+        if (gameState.pokeballs <= 0) {
+          document.getElementById('battleBanner').textContent = '❌ 精靈球用完了！';
+          currentBattle.turnBusy = false;
+          return;
+        }
+        gameState.pokeballs--;
+        updateBattleUI();
+
+        const hpRatio = currentBattle.hp / currentBattle.maxHp;
+        const catchRate = Math.min(0.95, 0.38 + (1 - hpRatio) * 0.58);
+        document.getElementById('battleBanner').textContent = `🔴 丟出了精靈球！搖晃中……`;
+
+        setTimeout(() => {
+          if (Math.random() <= catchRate) {
+            const cleanName = currentBattle.name.replace(/^.*?・/, '').replace(/（.*?）/, '');
+            if (!gameState.caughtPokemon.some(p => p.name === cleanName)) {
+              gameState.caughtPokemon.push({
+                name: cleanName,
+                species: currentBattle.species || 'pikachu',
+                tag: currentBattle.tag
+              });
+            }
+            handleBattleVictory(true, cleanName);
+          } else {
+            document.getElementById('battleBanner').textContent = `💥 差一點點！對手掙脫精靈球了！`;
+            setTimeout(enemyTurn, 600);
+          }
+        }, 700);
+        return;
+      }
+
+      if (actionType === 'potion') {
+        if (gameState.potions <= 0) {
+          document.getElementById('battleBanner').textContent = '❌ 沒有回復藥水了！';
+          currentBattle.turnBusy = false;
+          return;
+        }
+        gameState.potions--;
+        gameState.hp = Math.min(gameState.maxHp, gameState.hp + 50);
+        document.getElementById('battleBanner').textContent = `🧪 使用回復藥水！體力恢復 50 點！`;
+        updateBattleUI();
+        updateHud();
+        setTimeout(enemyTurn, 650);
+        return;
+      }
+
+      if (actionType === 'dodge') {
+        currentBattle.dodging = true;
+        currentBattle.combo++;
+        gameState.skillScore += 2;
+        document.getElementById('battleBanner').textContent = `💨 ${gameState.partner} 施展高速閃避！（技巧 +2，連擊 x${currentBattle.combo}）`;
+        updateBattleUI();
+        setTimeout(enemyTurn, 600);
+        return;
+      }
+
+      const elfilinBonus = gameState.hasElfilin ? 4 : 0;
+      let dmg = getEffectiveAtk() + currentBattle.combo * 3 + elfilinBonus;
+
+      if (actionType === 'attack') {
+        currentBattle.combo++;
+        gameState.skillScore += 1;
+        enemyFlash = 12;
+        document.getElementById('battleBanner').textContent = `⚔️ 精準連擊！造成 ${dmg} 點傷害！${gameState.hasElfilin ? '(🩵艾菲靈應援+4!)' : ''}`;
+      } else if (actionType === 'fire') {
+        dmg = Math.round(dmg * 1.45);
+        currentBattle.combo++;
+        const zoneBonus = currentBattle.zone === 'lava' ? 3 : 2;
+        gameState.fireScore += zoneBonus;
+        enemyFlash = 16;
+        document.getElementById('battleBanner').textContent = `🔥 屬性大招爆發！造成 ${dmg} 點傷害！（火能量 +${zoneBonus}）`;
+      }
+
+      currentBattle.hp = Math.max(0, currentBattle.hp - dmg);
+      updateBattleUI();
+
+      if (currentBattle.isIntroScripted && currentBattle.hp <= 50) {
+        triggerHalfHpScriptedDefeat();
+        return;
+      }
+
+      if (currentBattle.hp <= 0) {
+        setTimeout(() => handleBattleVictory(false, ''), 600);
+        return;
+      }
+
+      setTimeout(enemyTurn, 700);
+    }
+
+    function enemyTurn() {
+      if (!currentBattle) return;
+      if (currentBattle.dodging) {
+        currentBattle.dodging = false;
+        gameState.skillScore += 2;
+        document.getElementById('battleBanner').textContent = `✨ 完美閃過了對手的攻擊！技巧分數再 +2！`;
+        currentBattle.turnBusy = false;
+        updateBattleUI();
+        return;
+      }
+
+      const incoming = Math.max(4, currentBattle.atk - Math.floor(currentBattle.combo * 0.5));
+      gameState.hp = Math.max(1, gameState.hp - incoming);
+      currentBattle.combo = 0;
+      playerFlash = 12;
+      document.getElementById('battleBanner').textContent = `💥 ${currentBattle.name} 發動反擊！受到 ${incoming} 點傷害！`;
+      updateBattleUI();
+      updateHud();
+      currentBattle.turnBusy = false;
+    }
+
+    function triggerHalfHpScriptedDefeat() {
+      scriptLocked = true;
+      document.getElementById('battleControls').classList.add('hidden');
+      document.getElementById('battleBanner').textContent = '⚠️ 警告！對方血量剩一半，強制進入劇情控制！';
+
+      startDialogue([
+        { speaker: '❓ 神祕黑影', locked: true, text: '可惡的小鬼……竟然能把我逼到剩下一半血量！但我不會讓你得逞的！' },
+        { speaker: '🔒 系統提示', locked: true, text: '【劇情控制中】神祕黑影使出了作弊級「暗黑衝擊波」，搖桿暫時被控制鎖定了！' },
+        { speaker: '❓ 神祕黑影', locked: true, text: '接招吧！轟隆——！！（主角與搭檔被打倒在地！）' },
+        { speaker: '❓ 神祕黑影', locked: true, text: '哈哈哈哈！這批皮卡丘和那隻水藍大耳朵的艾菲靈我就帶走了！（黑影往北方雲層逃走了！）' }
+      ], () => {
+        gameState.hp = gameState.maxHp;
+        gameState.player.x = SPAWN_INIT_1.x;
+        gameState.player.y = SPAWN_INIT_1.y;
+        gameState.elfilinPos.x = SPAWN_INIT_1.x - 32;
+        gameState.elfilinPos.y = SPAWN_INIT_1.y;
+        exitBattleToWorld();
+        startDialogue([
+          { speaker: gameState.hero === 'potato' ? '🧑‍🌾 小土豆' : '🧢 魚寶寶', text: `唔……我們倒在【初始之地・起點林地】了！快往右邊冒險，穿過【初始之地・試煉前哨】，前往【新城鎮・晨星市】！` },
+          { speaker: '📱 洛托姆手機', text: '洛托！眼前就有【噴水水管】和【咖啡色烏泥】！走進噴水裡變身【水球塞滿嘴】，就能噴水洗掉烏泥賺星星幣洛托！' }
+        ]);
+      });
+    }
+
+    function handleBattleVictory(wasCaught, caughtName) {
+      const won = { ...currentBattle };
+      let rewardStars = 40;
+      let rescuedNow = 0;
+      let titleText = wasCaught ? `🔴 收服成功！【${caughtName}】加入圖鑑！` : '戰鬥勝利！';
+      let descText = '';
+      let dropObj = null;
+
+      const worldObj = WORLD_ENEMIES.find(e => e.id === won.id);
+      if (worldObj) {
+        if (worldObj.kind === 'elfilin_event') {
+          worldObj.completed = true;
+        } else {
+          worldObj.respawn = 450;
+        }
+      }
+
+      if (won.kind === 'special') {
+        const shineEarned = won.rewardShine || 40;
+        gameState.shineCoins += shineEarned;
+        rescuedNow = 2;
+        gameState.pikachuTotal += rescuedNow;
+        titleText = '🌟 特別關卡突破！獲得星耀幣！';
+        descText = `通過特別關卡【${won.name}】，獲得 ✨ ${shineEarned} 星耀幣，並救回 ${rescuedNow} 隻皮卡丘（總計 ${gameState.pikachuTotal} 隻）！`;
+      } else if (won.kind === 'arena') {
+        rewardStars = 12;
+        gameState.starCoins += rewardStars;
+        const junkItem = {
+          id: Date.now(),
+          name: '競技場練習木屑',
+          rarityKey: 'normal',
+          rarityLabel: '⚪ 正常的（競技場普通獎品）',
+          desc: '競技場發放的廉價紀念品，獎勵比較普通喔。',
+          sellStars: 5
+        };
+        gameState.bagItems.push(junkItem);
+        titleText = '🏟️ 競技場勝利（獎勵比較普通）';
+        descText = `在競技場打贏了對手，但競技場獎勵比較爛一點，只獲得 ⭐ ${rewardStars} 星星幣與普通木屑！`;
+        dropObj = junkItem;
+      } else if (won.kind === 'elfilin_event') {
+        gameState.hasElfilin = true;
+        rescuedNow = 3;
+        gameState.pikachuTotal += rescuedNow;
+        rewardStars = 95;
+        gameState.starCoins += rewardStars;
+        titleText = '🩵 成功救回小搭檔【艾菲靈】！';
+        descText = `在【初始之地・試煉前哨】打跑了搶奪者，救出了藍綠色大耳朵（左耳破缺）、水藍色水汪汪大眼睛的【艾菲靈】與 ${rescuedNow} 隻皮卡丘！\n繼續往右走通過大拱門，就能抵達【新城鎮・晨星市】囉！`;
+      } else if (won.kind === 'miniboss') {
+        rescuedNow = 2;
+        gameState.pikachuTotal += rescuedNow;
+        rewardStars = 80;
+        gameState.starCoins += rewardStars;
+
+        const baseLoot = MINI_BOSS_LOOT_POOL[Math.floor(Math.random() * MINI_BOSS_LOOT_POOL.length)];
+        const roll = Math.random();
+        const rarity = roll < 0.34 ? RARITY_TYPES[0] : (roll < 0.70 ? RARITY_TYPES[1] : RARITY_TYPES[2]);
+
+        dropObj = {
+          id: Date.now(),
+          name: `${rarity.label}・${baseLoot.name}`,
+          rarityKey: rarity.key,
+          rarityLabel: rarity.badge,
+          desc: baseLoot.desc,
+          sellStars: rarity.sellStars
+        };
+        gameState.bagItems.push(dropObj);
+
+        titleText = wasCaught ? `🔴 收服小王【${caughtName}】並掉寶！` : '👑 擊敗小王！獲得稀有掉落物！';
+        descText = `戰勝【${won.name}】，救回 ${rescuedNow} 隻皮卡丘（總計 ${gameState.pikachuTotal} 隻，無上限！）並獲得 ⭐ ${rewardStars} 星星幣！`;
+      } else if (won.kind === 'stageboss' || won.kind === 'finalboss') {
+        rescuedNow = 3;
+        gameState.pikachuTotal += rescuedNow;
+        rewardStars = 150;
+        gameState.starCoins += rewardStars;
+        titleText = wasCaught ? `🔴 收服【${caughtName}】並過關！` : '🎉 關卡頭目擊破！救出 3 隻皮卡丘！';
+        descText = `打贏【${won.name}】，一次救出 ${rescuedNow} 隻皮卡丘（目前總計 ${gameState.pikachuTotal} 隻）並獲得 ⭐ ${rewardStars} 星星幣！`;
+
+        if (won.id === 'midboss' && !gameState.midBossDefeated) {
+          gameState.midBossDefeated = true;
+          gameState.cloudsCleared = true;
+          descText += '\n🌬️ 北方雲層正在飄開，露出了超夢、夢幻與幕後黑手老巢！';
+        } else if (won.id === 'mewtwo') {
+          gameState.mewtwoDefeated = true;
+          gameState.baseAtk += 15;
+          descText += '\n🧬 戰勝超夢！基礎攻擊力 +15！';
+        } else if (won.id === 'mew') {
+          gameState.mewDefeated = true;
+          gameState.maxHp += 50;
+          gameState.hp = gameState.maxHp;
+          descText += '\n🌸 戰勝夢幻！最大生命力 +50！';
+        } else if (won.id === 'finalboss') {
+          gameState.villainIdentityKnown = true;
+          gameState.finalBossDefeated = true;
+          titleText = '🏆 幕後黑手真面目揭曉！最終勝利！';
+          descText = `徹底擊敗了暗影軍團首領！救回 ${rescuedNow} 隻皮卡丘（總計 ${gameState.pikachuTotal} 隻，之後仍可無上限繼續救援！）`;
+        }
+      } else {
+        rescuedNow = 1;
+        gameState.pikachuTotal += rescuedNow;
+        rewardStars = 40;
+        gameState.starCoins += rewardStars;
+        titleText = wasCaught ? `🔴 成功收服【${caughtName}】！` : '⚡ 戰鬥勝利！救回 1 隻皮卡丘！';
+        descText = `${wasCaught ? `將【${caughtName}】收進精靈球，` : `打贏【${won.name}】，`}救回 1 隻皮卡丘（總計 ${gameState.pikachuTotal} 隻）並賺取 ⭐ ${rewardStars} 星星幣！`;
+      }
+
+      if (gameState.hero === 'potato' && gameState.partnerSpecies === 'charcadet' && gameState.partnerForm === 'base') {
+        if (gameState.fireScore >= 8 && gameState.fireScore > gameState.skillScore) {
+          gameState.partnerForm = 'armarouge';
+          gameState.partnerSpecies = 'armarouge';
+          gameState.partner = '紅蓮鎧騎';
+          gameState.baseAtk += 14;
+          descText += '\n🔥✨ 因為在火焰中戰鬥（「火比較多」），炭小侍進化成【紅蓮鎧騎】了！';
+        } else if (gameState.skillScore >= 8) {
+          gameState.partnerForm = 'ceruledge';
+          gameState.partnerSpecies = 'ceruledge';
+          gameState.partner = '蒼炎刃鬼';
+          gameState.baseAtk += 14;
+          descText += '\n⚔️✨ 因為連擊與閃避超強（「打得很好」），炭小侍進化成【蒼炎刃鬼】了！';
+        }
+      }
+
+      exitBattleToWorld();
+
+      document.getElementById('victoryEmoji').textContent = won.kind === 'elfilin_event' ? '🩵✨🩵' : (won.kind === 'special' ? '🌟✨🌟' : '🎉⚡🎉');
+      document.getElementById('victoryTitle').textContent = titleText;
+      document.getElementById('victoryDesc').textContent = descText;
+
+      const dropBox = document.getElementById('victoryDropBox');
+      if (dropObj) {
+        dropBox.classList.remove('hidden');
+        document.getElementById('victoryDropItem').textContent = dropObj.name;
+        const rarityMeta = RARITY_TYPES.find(r => r.key === dropObj.rarityKey) || RARITY_TYPES[0];
+        document.getElementById('victoryDropRarity').className = `text-xs font-black ${rarityMeta.color}`;
+        document.getElementById('victoryDropRarity').textContent = `品級分類：${dropObj.rarityLabel}（已收入洛托姆手機戰利品背包）`;
+      } else {
+        dropBox.classList.add('hidden');
+      }
+
+      document.getElementById('victoryModal').classList.remove('hidden');
+    }
+
+    function closeVictoryModal() {
+      document.getElementById('victoryModal').classList.add('hidden');
+      updateHud();
+    }
+
+    function exitBattleToWorld() {
+      transitionAlpha = 1.0;
+      currentBattle = null;
+      gameState.screen = 'world';
+      document.getElementById('battleOverlay').classList.add('hidden');
+      document.getElementById('touchControls').classList.remove('hidden');
+      document.getElementById('zoneBanner').classList.remove('hidden');
+      document.getElementById('overworldBuffBar').classList.remove('hidden');
+      updateHud();
+    }
+
+    // =========================================================================
+    // 8. HUD 與水球塞滿嘴噴水洗泥系統
+    // =========================================================================
+    function getPartnerIcon() {
+      const map = {
+        '炭小侍': '🔥', '蒼炎刃鬼': '⚔️', '紅蓮鎧騎': '🛡️',
+        '伊布': '🦊', '水伊布': '💧', '火伊布': '🔥', '雷伊布': '⚡',
+        '冰伊布': '❄️', '太陽伊布': '☀️', '月亮伊布': '🌙',
+        '皮卡丘': '⚡', '新葉喵': '🌿', '淚眼蜥': '💧',
+        '暴鯉龍': '🐉', '傑尼龜': '🐢', '超夢': '🧬', '夢幻': '🌸'
+      };
+      return map[gameState.partner] || '✨';
+    }
+
+    function updateHud() {
+      document.getElementById('hudName').textContent = gameState.hero === 'potato' ? '🧑‍🌾 小土豆' : '🧢 魚寶寶';
+      const iceTag = hasIcePartner() ? ' (❄️踏岩漿)' : '';
+      document.getElementById('hudPartnerBadge').textContent = `${getPartnerIcon()} ${gameState.partner}${iceTag}`;
+
+      const mouthBadge = document.getElementById('hudMouthfulBadge');
+      const jetBtn = document.getElementById('waterJetBtn');
+      if (gameState.mouthfulWater > 0) {
+        mouthBadge.classList.remove('hidden');
+        mouthBadge.textContent = `💧 水球塞滿嘴(${Math.ceil(gameState.mouthfulWater)}%)`;
+        jetBtn.classList.remove('hidden');
+      } else {
+        mouthBadge.classList.add('hidden');
+        jetBtn.classList.add('hidden');
+      }
+
+      const mudBadge = document.getElementById('hudMudBadge');
+      if (gameState.muddyTimer > 0) mudBadge.classList.remove('hidden');
+      else mudBadge.classList.add('hidden');
+
+      const elfiBadge = document.getElementById('hudElfilinBadge');
+      if (gameState.hasElfilin) elfiBadge.classList.remove('hidden');
+      else elfiBadge.classList.add('hidden');
+
+      const hpPct = Math.max(0, Math.min(100, (gameState.hp / gameState.maxHp) * 100));
+      document.getElementById('hudHpBar').style.width = `${hpPct}%`;
+      document.getElementById('hudHpText').textContent = `${gameState.hp}/${gameState.maxHp}`;
+      document.getElementById('hudStarCoins').textContent = gameState.starCoins;
+      document.getElementById('hudShineCoins').textContent = gameState.shineCoins;
+
+      const atkStacks = gameState.atkBuffTimers.length;
+      const spdStacks = gameState.spdBuffTimers.length;
+      const atkSec = atkStacks > 0 ? ` ${Math.max(...gameState.atkBuffTimers.map(b => b.remaining)).toFixed(1)}s` : '';
+      const spdSec = spdStacks > 0 ? ` ${Math.max(...gameState.spdBuffTimers.map(b => b.remaining)).toFixed(1)}s` : '';
+
+      document.getElementById('hudAtkVal').textContent = getEffectiveAtk();
+      document.getElementById('hudAtkStack').textContent = `(${atkStacks}/5層${atkSec})`;
+      document.getElementById('hudSpdVal').textContent = getEffectiveSpeed();
+      document.getElementById('hudSpdStack').textContent = `(${spdStacks}/5層${spdSec})`;
+
+      document.getElementById('hudTotalPika').textContent = gameState.pikachuTotal;
+      const nextM = UNLOCK_MILESTONES.find(m => gameState.pikachuTotal < m.req);
+      const nextEl = document.getElementById('hudNextUnlock');
+      if (nextM) {
+        nextEl.textContent = `下個建築目標：${nextM.req} 隻（${nextM.name}）`;
+      } else {
+        nextEl.textContent = `🌟 全建築解鎖！無上限救援持續中（已救 ${gameState.pikachuTotal} 隻）！`;
+      }
+    }
+
+    function triggerWaterSpray() {
+      if (gameState.screen !== 'world' || scriptLocked) return;
+      if (gameState.mouthfulWater <= 0) {
+        showToast('💡 走進【噴水水管】水柱裡，搭檔就會吸滿水變成鼓鼓的「水球塞滿嘴」喔！');
+        return;
+      }
+      gameState.mouthfulWater = Math.max(0, gameState.mouthfulWater - 34);
+      gameState.muddyTimer = 0;
+
+      const p = gameState.player;
+      waterProjectiles.push({
+        x: p.x,
+        y: p.y,
+        vx: p.facing * 9.5,
+        vy: 0,
+        life: 28
+      });
+
+      let washedAny = false;
+      for (const mud of BROWN_MUD_PUDDLES) {
+        if (!mud.cleaned && Math.hypot(p.x - mud.x, p.y - mud.y) < 160) {
+          mud.cleaned = true;
+          mud.respawn = 600;
+          washedAny = true;
+          gameState.starCoins += 25;
+        }
+      }
+      updateHud();
+      if (washedAny) {
+        showToast('💦✨ 水球塞滿嘴強力噴水！把咖啡色烏泥沖乾淨了，獲得 ⭐ +25 星星幣！', 'bg-cyan-900 border-cyan-300 text-cyan-100');
+      } else {
+        showToast('💦 噴出清涼水柱！（靠近咖啡色烏泥噴水可以清洗賺星星幣喔！）');
+      }
+    }
+
+    // =========================================================================
+    // 9. 建築物互動（初始營地帳篷 ＋ 新城鎮・晨星市 9 大建築與麵包店打工）
+    // =========================================================================
+    const BAKERY_MENU = [
+      { id: 'croissant', name: '香酥可頌', emoji: '🥐' },
+      { id: 'toast',     name: '蜂蜜厚片', emoji: '🍞' },
+      { id: 'cake',      name: '草莓蛋糕', emoji: '🍰' },
+      { id: 'melonpan',  name: '閃電菠蘿', emoji: '🥯' }
+    ];
+    let bakeryJobOrder = null;
+    let bakeryJobEarned = 0;
+
+    function openBuildingModal(b) {
+      if (b.req && gameState.pikachuTotal < b.req) {
+        showToast(`🔒 還需要救回 ${b.req} 隻皮卡丘才能重新開張【${b.name}】！（目前 ${gameState.pikachuTotal} 隻）`, 'bg-rose-950 border-rose-400 text-rose-200');
+        return;
+      }
+
+      document.getElementById('buildingIcon').textContent = b.icon;
+      document.getElementById('buildingTitle').textContent = b.id === 'camp_heal' ? `初始之地・${b.name}` : `新城鎮晨星市・${b.name}`;
+      document.getElementById('buildingSubtitle').textContent = b.desc;
+      document.getElementById('modalStarCoins').textContent = gameState.starCoins;
+      document.getElementById('modalShineCoins').textContent = gameState.shineCoins;
+
+      const body = document.getElementById('buildingBody');
+      body.innerHTML = '';
+
+      if (b.id === 'home' || b.id === 'camp_heal') {
+        body.innerHTML = `
+          <div class="bg-slate-800 p-4 rounded-2xl border border-amber-400/50 text-center space-y-3">
+            <div class="text-4xl">${b.id === 'camp_heal' ? '⛺✨' : '🛏️✨'}</div>
+            <p class="font-bold text-slate-200">溫暖的床鋪已經準備好了！休息一下就可以把體力補滿！</p>
+            <button onclick="restAtHome()" class="game-btn px-6 py-3 rounded-2xl bg-emerald-500 text-slate-950 font-black text-base">
+              💤 躺下休息（補滿 100% HP）
+            </button>
+          </div>
+        `;
+      } else if (b.id === 'center') {
+        body.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${shopItemCard('🔴 精靈球 ×3', '用來在對戰中收服野生寶可夢！', 35, 'star', "buyCenterItem('balls', 35)")}
+            ${shopItemCard('🧪 超級回復藥水', '戰鬥中可恢復 50 點 HP', 30, 'star', "buyCenterItem('potion', 30)")}
+            ${shopItemCard('🔥 熾熱火種', '增加「火能量 +5」，幫助炭小侍進化成紅蓮鎧騎', 40, 'star', "buyCenterItem('fireseed', 40)")}
+            ${gameState.hero === 'fish' ? `
+              ${shopItemCard('❄️ 冰之石（伊布進化）', '進化成【冰伊布】，直接滑過紅色岩漿區！', 85, 'star', "evolveEevee('glaceon', '冰伊布', 85)")}
+              ${shopItemCard('💧 水之石（伊布進化）', '讓伊布進化成優雅的【水伊布】！', 85, 'star', "evolveEevee('vaporeon', '水伊布', 85)")}
+              ${shopItemCard('🔥 火之石（伊布進化）', '讓伊布進化成熱情的【火伊布】！', 85, 'star', "evolveEevee('flareon', '火伊布', 85)")}
+              ${shopItemCard('⚡ 雷之石（伊布進化）', '讓伊布進化成閃電【雷伊布】！', 85, 'star', "evolveEevee('jolteon', '雷伊布', 85)")}
+              ${shopItemCard('☀️ 日光親密甜點', '讓伊布進化成超能力系【太陽伊布】！', 85, 'star', "evolveEevee('espeon', '太陽伊布', 85)")}
+              ${shopItemCard('🌙 月光親密甜點', '讓伊布進化成惡系【月亮伊布】！', 85, 'star', "evolveEevee('umbreon', '月亮伊布', 85)")}
+            ` : `
+              ${shopItemCard('⚔️ 劍術特訓秘笈', '增加「技巧分數 +5」，幫助炭小侍進化成蒼炎刃鬼', 40, 'star', "buyCenterItem('skillbook', 40)")}
+              ${shopItemCard('🍎 能量力量果實', '永久提升基礎攻擊力 +5！', 55, 'star', "buyCenterItem('fruit', 55)")}
+            `}
+          </div>
+        `;
+      } else if (b.id === 'bakery') {
+        bakeryJobOrder = BAKERY_MENU[Math.floor(Math.random() * BAKERY_MENU.length)];
+        bakeryJobEarned = 0;
+        body.innerHTML = `
+          <div class="bg-gradient-to-br from-amber-950/90 to-slate-800 p-4 rounded-2xl border-2 border-yellow-400 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-black text-base sm:text-lg text-yellow-300">🧑‍🍳 麵包店打工賺星星幣！</span>
+              <span class="text-xs font-black bg-yellow-400 text-slate-950 px-2.5 py-1 rounded-full">本次打工已賺：⭐ <span id="jobEarnedNum">0</span></span>
+            </div>
+            <div id="bakeryCustomerBox" class="bg-slate-900/90 border border-amber-400/60 rounded-xl p-3 flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span class="text-3xl">⚡</span>
+                <div>
+                  <div class="text-xs text-slate-400 font-bold">皮卡丘客人點餐：</div>
+                  <div id="bakeryOrderText" class="text-base sm:text-lg font-black text-amber-300">「皮卡！我要一份【${bakeryJobOrder.emoji} ${bakeryJobOrder.name}】！」</div>
+                </div>
+              </div>
+              <span class="text-xs font-black text-emerald-300">+⭐20 薪水</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              ${BAKERY_MENU.map(item => `
+                <button onclick="serveBakeryOrder('${item.id}')" class="game-btn bg-amber-400 hover:bg-amber-300 text-slate-950 font-black py-2.5 px-2 rounded-xl text-xs sm:text-sm flex flex-col items-center">
+                  <span class="text-2xl">${item.emoji}</span>
+                  <span>製作${item.name}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            ${shopItemCard('🥐 皮卡丘波蘿麵包', '立刻恢復 60 點 HP', 25, 'star', "buyBread(60, 25)")}
+            ${shopItemCard('🍰 晨星豪華草莓蛋糕', '立刻補滿全部 HP 並增加基礎攻擊力 +3', 55, 'star', "buyBread(999, 55, true)")}
+          </div>
+        `;
+      } else if (b.id === 'express') {
+        body.innerHTML = `
+          <div class="bg-slate-800 p-4 rounded-2xl border border-sky-400/50 space-y-3">
+            <p class="font-bold text-sky-200">📦 輸入收件地址把包裹寄出去！送到<strong>其他皮卡丘的家</strong>，皮卡丘會送你 ⭐ 星星幣謝禮！</p>
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="fillAddress('晨星街1號')" class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-yellow-200 font-bold text-xs">晨星街1號</button>
+              <button onclick="fillAddress('閃電巷7號')" class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-yellow-200 font-bold text-xs">閃電巷7號</button>
+              <button onclick="fillAddress('湖畔小屋5號')" class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-yellow-200 font-bold text-xs">湖畔小屋5號</button>
+              <button onclick="fillAddress('冰原洞穴8號')" class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-yellow-200 font-bold text-xs">冰原洞穴8號</button>
+            </div>
+            <div class="flex gap-2">
+              <input id="expressInput" type="text" placeholder="輸入地址，例如：晨星街1號" class="flex-1 px-3 py-2.5 rounded-xl bg-slate-950 border-2 border-sky-400 text-white font-bold text-sm focus:outline-none" />
+              <button onclick="sendExpressParcel()" class="game-btn px-5 py-2.5 rounded-xl bg-sky-400 text-slate-950 font-black text-sm">🚚 寄出</button>
+            </div>
+            <div id="expressResult" class="text-xs font-bold text-emerald-300"></div>
+          </div>
+        `;
+      } else if (b.id === 'weapon') {
+        body.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${shopItemCard('🗡️ 強化寶可夢武器與爪牙', '永久提升基礎攻擊力 +10！', 80, 'star', "upgradeWeapon(10, 80)")}
+            ${shopItemCard('🌟 覺醒進化共鳴石', '立刻喚醒搭檔的進化潛能！', 120, 'star', "forceAwakenEvolution(120)")}
+          </div>
+        `;
+      } else if (b.id === 'arena') {
+        body.innerHTML = `
+          <div class="bg-slate-800 p-4 rounded-2xl border border-rose-400/50 text-center space-y-3">
+            <div class="text-4xl">🏟️</div>
+            <p class="font-bold text-slate-200">歡迎來到晨星市競技場！這裡可以切磋，不過<span class="text-amber-300">競技場發放的獎勵會比較爛一點</span>（只有少量星星幣和普通練習木屑）。</p>
+            <button onclick="closeBuildingModal(); startBattle({ id: 'arena_match', kind: 'arena', species: 'charcadet', name: '🏟️ 競技場練習對手', tag: '獎勵較普通', hp: 120, maxHp: 120, atk: 14, catchable: false, zone: 'grass' })" class="game-btn px-6 py-3 rounded-2xl bg-rose-500 text-white font-black">
+              ⚔️ 進入競技場切磋
+            </button>
+          </div>
+        `;
+      } else if (b.id === 'adventure') {
+        body.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${shopItemCard('🛡️ 傳說探險鎧甲', '最大生命力永久 +80 並補滿血！', 100, 'star', "buyAdventureGear('hp', 100, 'star')")}
+            ${shopItemCard('✨ 星耀聖光之刃（星耀幣專屬）', '花費 ✨ 星耀幣！基礎攻擊力永久 +35！', 40, 'shine', "buyAdventureGear('atk', 40, 'shine')")}
+          </div>
+        `;
+      } else if (b.id === 'gamezone') {
+        body.innerHTML = `
+          <div class="bg-slate-800 p-4 rounded-2xl border border-pink-400/50 text-center space-y-3">
+            <div class="text-3xl">🕹️⚡ 十萬伏特閃電打靶</div>
+            <p class="text-xs sm:text-sm text-slate-300">點擊閃電標靶，每擊中一次賺取 ⭐ 15 星星幣！</p>
+            <div class="flex justify-center gap-3 py-2">
+              <button onclick="hitArcadeTarget(this)" class="game-btn w-20 h-20 rounded-2xl bg-yellow-400 text-slate-950 font-black text-2xl">⚡</button>
+              <button onclick="hitArcadeTarget(this)" class="game-btn w-20 h-20 rounded-2xl bg-pink-500 text-white font-black text-2xl">🎯</button>
+              <button onclick="hitArcadeTarget(this)" class="game-btn w-20 h-20 rounded-2xl bg-cyan-400 text-slate-950 font-black text-2xl">⚡</button>
+            </div>
+            <div id="arcadeMsg" class="text-sm font-black text-yellow-300">點擊標靶賺星星幣！</div>
+          </div>
+        `;
+      } else if (b.id === 'fishing') {
+        body.innerHTML = `
+          <div class="bg-slate-800 p-4 rounded-2xl border border-cyan-400/50 text-center space-y-3">
+            <div class="text-4xl">🎣🌊 晨星市夢幻釣魚場</div>
+            <p class="text-sm text-cyan-200 font-bold">已救回 ${gameState.pikachuTotal} 隻皮卡丘（無上限救援持續中）！拋出釣竿釣寶物吧！</p>
+            <button onclick="castFishingRod()" class="game-btn px-7 py-3.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-black text-base">
+              🎣 拋出釣竿！
+            </button>
+            <div id="fishingResult" class="text-sm font-black text-amber-300 min-h-[2rem]"></div>
+          </div>
+        `;
+      }
+
+      document.getElementById('buildingModal').classList.remove('hidden');
+    }
+
+    function serveBakeryOrder(pickedId) {
+      if (!bakeryJobOrder) return;
+      if (pickedId === bakeryJobOrder.id) {
+        gameState.starCoins += 20;
+        bakeryJobEarned += 20;
+        document.getElementById('jobEarnedNum').textContent = bakeryJobEarned;
+        document.getElementById('modalStarCoins').textContent = gameState.starCoins;
+        updateHud();
+        bakeryJobOrder = BAKERY_MENU[Math.floor(Math.random() * BAKERY_MENU.length)];
+        document.getElementById('bakeryOrderText').textContent = `「皮卡！謝謝！下一位客人想要【${bakeryJobOrder.emoji} ${bakeryJobOrder.name}】！」`;
+        showToast('🥐 出餐正確！麵包店打工賺到 ⭐ +20 星星幣！', 'bg-amber-900 border-yellow-400 text-yellow-200');
+      } else {
+        showToast(`⚠️ 做錯品項啦！客人點的是【${bakeryJobOrder.emoji} ${bakeryJobOrder.name}】喔！`, 'bg-rose-950 border-rose-400 text-rose-200');
+      }
+    }
+
+    function shopItemCard(title, desc, price, currencyType, fnCall) {
+      const icon = currencyType === 'shine' ? '✨' : '⭐';
+      const btnStyle = currencyType === 'shine'
+        ? 'bg-fuchsia-400 hover:bg-fuchsia-300 text-slate-950'
+        : 'bg-amber-400 hover:bg-amber-300 text-slate-950';
+      return `
+        <div class="bg-slate-800/90 border border-slate-600 rounded-2xl p-3 flex flex-col justify-between gap-2">
+          <div>
+            <div class="font-black text-sm sm:text-base text-white">${title}</div>
+            <div class="text-xs text-slate-300 mt-0.5">${desc}</div>
+          </div>
+          <button onclick="${fnCall}" class="game-btn w-full py-2 rounded-xl ${btnStyle} font-black text-xs sm:text-sm">
+            ${icon} ${price} 購買
+          </button>
+        </div>
+      `;
+    }
+
+    function closeBuildingModal() {
+      document.getElementById('buildingModal').classList.add('hidden');
+      updateHud();
+    }
+
+    function restAtHome() {
+      gameState.hp = gameState.maxHp;
+      updateHud();
+      showToast('💤 休息完畢！體力已 100% 補滿！', 'bg-emerald-900 border-emerald-400 text-emerald-200');
+      closeBuildingModal();
+    }
+
+    function buyCenterItem(type, cost) {
+      if (gameState.starCoins < cost) return showToast('❌ 星星幣不夠喔！');
+      gameState.starCoins -= cost;
+      if (type === 'balls') { gameState.pokeballs += 3; showToast('🔴 買到了 3 顆精靈球！'); }
+      else if (type === 'potion') { gameState.potions++; showToast('🧪 買到了超級回復藥水！'); }
+      else if (type === 'fireseed') { gameState.fireScore += 5; showToast('🔥 吸收了熾熱火種！火能量 +5！'); }
+      else if (type === 'skillbook') { gameState.skillScore += 5; showToast('⚔️ 研讀劍術秘笈！技巧分數 +5！'); }
+      else if (type === 'fruit') { gameState.baseAtk += 5; showToast('🍎 吃下能量力量果實！基礎攻擊力 +5！'); }
+      document.getElementById('modalStarCoins').textContent = gameState.starCoins;
+      updateHud();
+    }
+
+    function evolveEevee(formKey, formName, cost) {
+      if (gameState.starCoins < cost) return showToast('❌ 星星幣不夠購買進化道具喔！');
+      gameState.starCoins -= cost;
+      gameState.partnerForm = formKey;
+      gameState.partnerSpecies = formKey;
+      gameState.partner = formName;
+      gameState.baseAtk += 12;
+      if (!gameState.caughtPokemon.some(p => p.name === formName)) {
+        gameState.caughtPokemon.push({ name: formName, species: formKey, tag: '伊布進化' });
+      }
+      document.getElementById('modalStarCoins').textContent = gameState.starCoins;
+      updateHud();
+      showToast(formKey === 'glaceon'
+        ? '❄️✨ 伊布進化成【冰伊布】了！現在可以直接滑過紅色岩漿區！'
+        : `✨ 哇！伊布成功進化成【${formName}】了！`, 'bg-cyan-900 border-cyan-300 text-cyan-100');
+    }
+
+    function buyBread(healAmt, cost, boostAtk = false) {
+      if (gameState.starCoins < cost) return showToast('❌ 星星幣不夠買麵包喔！');
+      gameState.starCoins -= cost;
+      gameState.hp = Math.min(gameState.maxHp, gameState.hp + healAmt);
+      if (boostAtk) gameState.baseAtk += 3;
+      document.getElementById('modalStarCoins').textContent = gameState.starCoins;
+      updateHud();
+      showToast('🥐 好好吃！體力大大恢復了！');
+    }
+
+    function fillAddress(addr) {
+      const inp = document.getElementById('expressInput');
+      if (inp) inp.value = addr;
+    }
+
+    function sendExpressParcel() {
+      const inp = document.getElementById('expressInput');
+      const res = document.getElementById('expressResult');
+      if (!inp || !res) return;
+      const val = inp.value.trim();
+      if (!val) return (res.textContent = '⚠️ 請先輸入地址喔！');
+      const pikaHouses = ['晨星街1號', '閃電巷7號', '湖畔小屋5號', '冰原洞穴8號'];
+      if (pikaHouses.some(h => val.includes(h) || h.includes(val))) {
+        gameState.starCoins += 60;
+        res.textContent = `⚡ 太棒了！包裹送到【${val}】的皮卡丘家裡，皮卡丘開心地送你 ⭐ +60 星星幣！`;
+        showToast('⭐ 收到皮卡丘的快遞謝禮 +60 星星幣！');
+      } else {
+        gameState.starCoins += 15;
+        res.textContent = `📦 包裹送到【${val}】的一般居民家，獲得小費 ⭐ +15 星星幣！`;
+      }
+      document.getElementById('modalStarCoins').textContent = gameState.starCoins;
+      updateHud();
+    }
+
+    function upgradeWeapon(atkPlus, cost) {
+      if (gameState.starCoins < cost) return showToast('❌ 星星幣不夠強化武器喔！');
+      gameState.starCoins -= cost;
+      gameState.baseAtk += atkPlus;
+      document.getElementById('modalStarCoins').textContent = gameState.starCoins;
+      updateHud();
+      showToast(`⚔️ 武器強化成功！基礎攻擊力提升至 ${gameState.baseAtk}！`);
+    }
+
+    function forceAwakenEvolution(cost) {
+      if (gameState.starCoins < cost) return showToast('❌ 星星幣不夠喔！');
+      gameState.starCoins -= cost;
+      if (gameState.hero === 'potato') {
+        const isFire = gameState.fireScore > gameState.skillScore;
+        gameState.partnerForm = isFire ? 'armarouge' : 'ceruledge';
+        gameState.partnerSpecies = gameState.partnerForm;
+        gameState.partner = isFire ? '紅蓮鎧騎' : '蒼炎刃鬼';
+      } else {
+        gameState.partnerForm = 'glaceon';
+        gameState.partnerSpecies = 'glaceon';
+        gameState.partner = '冰伊布';
+      }
+      gameState.baseAtk += 15;
+      document.getElementById('modalStarCoins').textContent = gameState.starCoins;
+      updateHud();
+      showToast(`🌟 共鳴成功！搭檔進化為【${gameState.partner}】！`);
+    }
+
+    function buyAdventureGear(type, cost, curr) {
+      if (curr === 'shine') {
+        if (gameState.shineCoins < cost) return showToast('❌ 星耀幣不夠喔！去特別關卡賺取吧！');
+        gameState.shineCoins -= cost;
+        gameState.baseAtk += 35;
+        document.getElementById('modalShineCoins').textContent = gameState.shineCoins;
+        showToast('✨ 裝備星耀聖光之刃！基礎攻擊力 +35！');
+      } else {
+        if (gameState.starCoins < cost) return showToast('❌ 星星幣不夠喔！');
+        gameState.starCoins -= cost;
+        gameState.maxHp += 80;
+        gameState.hp = gameState.maxHp;
+        document.getElementById('modalStarCoins').textContent = gameState.starCoins;
+        showToast('🛡️ 裝備傳說探險鎧甲！最大 HP +80！');
+      }
+      updateHud();
+    }
+
+    function hitArcadeTarget(btn) {
+      gameState.starCoins += 15;
+      document.getElementById('modalStarCoins').textContent = gameState.starCoins;
+      document.getElementById('arcadeMsg').textContent = '⚡ 命中紅心！獲得 ⭐ +15 星星幣！';
+      btn.style.transform = 'scale(1.15)';
+      setTimeout(() => btn.style.transform = '', 120);
+      updateHud();
+    }
+
+    function castFishingRod() {
+      const catches = [
+        { text: '👑 釣到了【沉船黃金寶箱】！獲得 ⭐ +200 星星幣！', stars: 200 },
+        { text: '✨ 釣到了【星耀深海珍珠】！獲得 ✨ +25 星耀幣！', shine: 25 },
+        { text: '🐉 釣到了超稀有的【金色鯉魚王】！基礎攻擊力永久 +6！', atk: 6 }
+      ];
+      const pick = catches[Math.floor(Math.random() * catches.length)];
+      if (pick.stars) gameState.starCoins += pick.stars;
+      if (pick.shine) gameState.shineCoins += pick.shine;
+      if (pick.atk) gameState.baseAtk += pick.atk;
+      document.getElementById('fishingResult').textContent = pick.text;
+      document.getElementById('modalStarCoins').textContent = gameState.starCoins;
+      document.getElementById('modalShineCoins').textContent = gameState.shineCoins;
+      updateHud();
+    }
+
+    // =========================================================================
+    // 10. 洛托姆手機介面（含五階段世界地圖：初始之地I -> 初始之地II -> 晨星市 -> 四色區域 -> 雲層區）
+    // =========================================================================
+    let currentRotomTab = 'quests';
+
+    function openRotomPhone() {
+      document.getElementById('rotomModal').classList.remove('hidden');
+      switchRotomTab(currentRotomTab);
+    }
+
+    function closeRotomPhone() {
+      document.getElementById('rotomModal').classList.add('hidden');
+    }
+
+    function switchRotomTab(tab) {
+      currentRotomTab = tab;
+      document.querySelectorAll('.rotom-tab').forEach(el => {
+        el.className = 'rotom-tab py-2 px-1 rounded-xl font-black text-[10px] sm:text-xs bg-slate-800 text-slate-200';
+      });
+      const activeBtn = document.getElementById(`tab-${tab}`);
+      if (activeBtn) {
+        activeBtn.className = 'rotom-tab py-2 px-1 rounded-xl font-black text-[10px] sm:text-xs bg-amber-400 text-slate-950';
+      }
+
+      const content = document.getElementById('rotomContent');
+      if (tab === 'quests') {
+        content.innerHTML = `
+          <div class="bg-slate-800 p-3.5 rounded-2xl border border-yellow-400/60">
+            <div class="font-black text-yellow-300 text-base">⚡ 皮卡丘營救數量：${gameState.pikachuTotal} 隻（無上限！）</div>
+            <div class="text-xs text-slate-300 mt-1">
+              • 路線進度：<strong>初始之地(起點林地) ➔ 初始之地(試煉前哨) ➔ 新城鎮(晨星市)</strong>！<br>
+              • 一般關卡賺 <strong>⭐ 星星幣</strong>；特別關卡賺 <strong>✨ 星耀幣</strong>！
+            </div>
+          </div>
+
+          <div class="bg-slate-800 p-3.5 rounded-2xl border border-teal-400/60 space-y-1.5">
+            <div class="font-black text-teal-300">🩵 主線劇情與小主角「艾菲靈」</div>
+            ${questRow(gameState.hasElfilin, '在【初始之地・試煉前哨】救回水藍大耳朵小搭檔【艾菲靈】！')}
+            ${questRow(gameState.reachedNewTown, '穿過兩段初始之地大拱門，抵達【新城鎮・晨星市】！')}
+            ${questRow(gameState.partnerForm !== 'base', `搭檔條件進化（目前：${gameState.partner}）`)}
+            ${questRow(gameState.midBossDefeated, '擊敗北方關口【暗影劍士（中頭目）】，吹散雲層！')}
+            ${questRow(gameState.villainIdentityKnown, '揭開奪走皮卡丘的幕後黑手真面目並將其擊敗！')}
+          </div>
+
+          <div class="bg-slate-800 p-3.5 rounded-2xl border border-slate-700 space-y-1.5">
+            <div class="font-black text-amber-300">🏙️ 新城鎮・晨星市建築復活門檻</div>
+            ${questRow(gameState.pikachuTotal >= 30, '30 隻皮卡丘 ➔ 【麵包食物店】（可買麵包＆打工賺錢）')}
+            ${questRow(gameState.pikachuTotal >= 60, '60 隻皮卡丘 ➔ 【快遞站】')}
+            ${questRow(gameState.pikachuTotal >= 100, '100 隻皮卡丘 ➔ 【武器店】')}
+            ${questRow(gameState.pikachuTotal >= 150, '150 隻皮卡丘 ➔ 【競技場、冒險店、遊戲區】')}
+            ${questRow(gameState.pikachuTotal >= 180, '180 隻皮卡丘 ➔ 【夢幻釣魚場】（之後無上限！）')}
+          </div>
+        `;
+      } else if (tab === 'pokedex') {
+        const listHtml = gameState.caughtPokemon.map((pk, i) => `
+          <div class="bg-slate-800 border ${gameState.partner === pk.name ? 'border-amber-400' : 'border-slate-600'} rounded-xl p-2.5 flex items-center justify-between">
+            <div>
+              <div class="font-black text-sm text-white">${pk.name} ${gameState.partner === pk.name ? '<span class="text-xs text-amber-300">(目前出戰中)</span>' : ''}</div>
+              <div class="text-[11px] text-slate-400">${pk.tag}</div>
+            </div>
+            <button onclick="switchActivePokemon(${i})" class="game-btn px-3 py-1.5 rounded-lg bg-cyan-400 text-slate-950 font-black text-xs">
+              設為同行搭檔
+            </button>
+          </div>
+        `).join('');
+
+        content.innerHTML = `
+          <div class="bg-slate-800 p-3 rounded-2xl border border-red-400/60 text-xs text-slate-200">
+            🔴 在對戰場景點擊<strong>「丟球收服」</strong>，就能收服野生寶可夢並隨時在這裡切換帶在身邊！
+          </div>
+          <div class="space-y-2">${listHtml}</div>
+        `;
+      } else if (tab === 'bag') {
+        const normalCount = gameState.bagItems.filter(i => i.rarityKey === 'normal').length;
+        const crystalCount = gameState.bagItems.filter(i => i.rarityKey === 'crystallized').length;
+        const forgottenCount = gameState.bagItems.filter(i => i.rarityKey === 'forgotten').length;
+
+        const itemsHtml = gameState.bagItems.length === 0
+          ? `<div class="text-center text-slate-400 py-6 font-bold">背包裡還沒有小王掉落物喔！去打敗「小王」收集【正常的】、【結晶化的】、【被遺忘的】寶物吧！</div>`
+          : gameState.bagItems.slice().reverse().map(item => {
+              const meta = RARITY_TYPES.find(r => r.key === item.rarityKey) || RARITY_TYPES[0];
+              return `
+                <div class="bg-slate-800 border-2 ${meta.border} rounded-xl p-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <div class="font-black text-sm ${meta.color}">${item.name}</div>
+                    <div class="text-[11px] text-slate-300">${item.rarityLabel}・${item.desc}</div>
+                  </div>
+                  <button onclick="sellBagItem(${item.id})" class="game-btn shrink-0 px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-black text-xs">
+                    換 ⭐${item.sellStars}
+                  </button>
+                </div>
+              `;
+            }).join('');
+
+        content.innerHTML = `
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-slate-800 border border-slate-500 rounded-xl p-2">
+              <div class="text-xs font-bold text-slate-300">⚪ 正常的</div>
+              <div class="text-lg font-black text-white">${normalCount} 件</div>
+            </div>
+            <div class="bg-slate-800 border border-cyan-400 rounded-xl p-2">
+              <div class="text-xs font-bold text-cyan-300">💎 結晶化的</div>
+              <div class="text-lg font-black text-cyan-200">${crystalCount} 件</div>
+            </div>
+            <div class="bg-slate-800 border border-purple-400 rounded-xl p-2">
+              <div class="text-xs font-bold text-purple-300">🔮 被遺忘的</div>
+              <div class="text-lg font-black text-purple-200">${forgottenCount} 件</div>
+            </div>
+          </div>
+          <div class="space-y-2">${itemsHtml}</div>
+        `;
+      } else if (tab === 'home') {
+        const targetLabel = gameState.reachedNewTown ? '新城鎮・晨星市的新家' : '初始之地・起點林地營地（抵達晨星市後可直達新家！）';
+        content.innerHTML = `
+          <div class="bg-slate-800 p-5 rounded-2xl border border-emerald-400/60 text-center space-y-4">
+            <div class="text-5xl">🏠✨</div>
+            <h4 class="font-black text-lg text-emerald-300">回家導航</h4>
+            <p class="text-xs sm:text-sm text-slate-300">
+              目前導航目的地：<strong class="text-yellow-300">${targetLabel}</strong>
+            </p>
+            <button onclick="teleportHome()" class="game-btn w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 font-black text-base">
+              🚀 立即傳送回家！
+            </button>
+          </div>
+        `;
+      } else if (tab === 'map') {
+        const pxPct = Math.round((gameState.player.x / WORLD_W) * 100);
+        const pyPct = Math.round((gameState.player.y / WORLD_H) * 100);
+        content.innerHTML = `
+          <div class="bg-slate-800 p-3.5 rounded-2xl border border-sky-400/60 space-y-2">
+            <div class="flex justify-between items-center">
+              <span class="font-black text-sky-300">🗺️ 完整世界路線圖（左➔右推進）</span>
+              <span class="text-xs bg-sky-500/20 border border-sky-400 px-2 py-0.5 rounded-full text-sky-200 font-bold">目前：${detectPlayerZoneName()}</span>
+            </div>
+            <div class="relative w-full h-56 bg-emerald-950 rounded-2xl border-2 border-slate-500 overflow-hidden">
+              <!-- 北方雲層聖域 -->
+              <div class="absolute top-0 left-0 right-0 h-[18%] ${gameState.cloudsCleared ? 'bg-indigo-900/90' : 'bg-slate-200/90 text-slate-800'} flex items-center justify-center text-xs font-black">
+                ${gameState.cloudsCleared ? '🧬 超夢 ＆ 👿 幕後黑手總部 ＆ 🌸 夢幻' : '☁️☁️ 厚重雲層覆蓋中（打敗中頭目飄開）☁️☁️'}
+              </div>
+              <!-- 上層冰原與岩漿 -->
+              <div class="absolute top-[21%] left-[6%] w-[38%] h-[18%] bg-sky-100/90 text-slate-900 rounded-lg flex items-center justify-center text-[10px] font-black">⬜ 白色冰原(超滑)</div>
+              <div class="absolute top-[21%] left-[48%] w-[46%] h-[18%] bg-red-600/90 text-white rounded-lg flex items-center justify-center text-[10px] font-black">🟥 紅色岩漿(冰伊布可滑)</div>
+
+              <!-- 中層進程：初始之地I -> 初始之地II -> 新城鎮・晨星市 -> 藍色水域 -->
+              <div class="absolute top-[46%] left-[2%] w-[21%] h-[28%] bg-emerald-700/95 border border-emerald-300 text-white rounded-lg flex items-center justify-center text-[9px] font-black text-center leading-tight">🌱 初始之地 I<br>起點林地</div>
+              <div class="absolute top-[46%] left-[25%] w-[20%] h-[28%] bg-teal-700/95 border border-teal-300 text-white rounded-lg flex items-center justify-center text-[9px] font-black text-center leading-tight">🌉 初始之地 II<br>試煉前哨(艾菲靈)</div>
+              <div class="absolute top-[48%] left-[47%] w-[25%] h-[24%] bg-amber-400/95 text-slate-950 rounded-lg flex items-center justify-center text-[10px] font-black text-center shadow leading-tight">🏙️ 新城鎮<br>晨星市</div>
+              <div class="absolute top-[42%] left-[75%] w-[22%] h-[52%] bg-sky-600/90 text-white rounded-lg flex items-center justify-center text-[10px] font-black text-center">🟦 藍色水域<br>(漩渦＆水怪)</div>
+
+              <!-- 下層紫色毒沼澤 -->
+              <div class="absolute top-[78%] left-[5%] w-[38%] h-[17%] bg-purple-700/90 text-purple-100 rounded-lg flex items-center justify-center text-[9px] font-black">🟪 紫色毒沼澤(踩到直接扣血)</div>
+
+              <div style="left: ${pxPct}%; top: ${pyPct}%;" class="absolute -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-yellow-300 border-2 border-red-600 animate-ping"></div>
+              <div style="left: ${pxPct}%; top: ${pyPct}%;" class="absolute -translate-x-1/2 -translate-y-1/2 text-sm">📍</div>
+            </div>
+          </div>
+        `;
+      } else if (tab === 'save') {
+        content.innerHTML = `
+          <div class="bg-gradient-to-r from-fuchsia-950 to-indigo-950 p-3.5 rounded-2xl border border-fuchsia-400 space-y-2">
+            <div class="font-black text-sm text-fuchsia-300">🌟 特別關卡傳送（挑戰賺取 ✨ 星耀幣！）</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              ${SPECIAL_PORTALS.map(sp => `
+                <button onclick="enterSpecialStage('${sp.id}')" class="game-btn bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-black py-2.5 px-3 rounded-xl text-xs">
+                  ${sp.name} (獎 ✨${sp.rewardShine})
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="bg-slate-800 p-3.5 rounded-2xl border border-amber-400/60 space-y-2">
+            <div class="font-black text-base text-amber-300">💾 存檔與結束遊戲</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="saveGameNow()" class="game-btn py-2.5 rounded-xl bg-amber-400 text-slate-950 font-black text-xs sm:text-sm">💾 立即存檔</button>
+              <button onclick="saveAndReturnTitle()" class="game-btn py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs sm:text-sm">🚪 存檔並回標題</button>
+            </div>
+          </div>
+
+          <div class="bg-indigo-950/80 p-3.5 rounded-2xl border border-indigo-400/60 space-y-2">
+            <div class="font-black text-xs text-indigo-200">🛠️ 製作人快捷測試</div>
+            <div class="grid grid-cols-2 gap-1.5 text-xs">
+              <button onclick="debugRescueElfilin()" class="game-btn bg-teal-400 text-slate-950 font-black py-2 rounded-xl">🩵 立刻救出艾菲靈</button>
+              <button onclick="debugWarpNewTown()" class="game-btn bg-amber-300 text-slate-950 font-black py-2 rounded-xl">🏙️ 傳送到新城鎮晨星市</button>
+              <button onclick="debugAddPika(30)" class="game-btn bg-yellow-400 text-slate-950 font-black py-2 rounded-xl">⚡ 皮卡丘 +30 隻</button>
+              <button onclick="debugSetPika(200)" class="game-btn bg-emerald-500 text-slate-950 font-black py-2 rounded-xl">🚀 突破 200 隻(無上限)</button>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function switchActivePokemon(idx) {
+      const pk = gameState.caughtPokemon[idx];
+      if (!pk) return;
+      gameState.partner = pk.name;
+      gameState.partnerSpecies = pk.species;
+      updateHud();
+      switchRotomTab('pokedex');
+      showToast(`✨ 已切換同行搭檔為【${pk.name}】！`);
+    }
+
+    function enterSpecialStage(spId) {
+      const sp = SPECIAL_PORTALS.find(s => s.id === spId);
+      if (!sp) return;
+      closeRotomPhone();
+      startBattle({
+        id: sp.id,
+        kind: 'special',
+        species: sp.species,
+        name: sp.enemyName,
+        tag: `特別關卡（獎 ✨${sp.rewardShine} 星耀幣）`,
+        rewardShine: sp.rewardShine,
+        hp: sp.hp,
+        maxHp: sp.hp,
+        atk: sp.atk,
+        catchable: true,
+        zone: 'cloud'
+      });
+    }
+
+    function sellBagItem(itemId) {
+      const idx = gameState.bagItems.findIndex(i => i.id === itemId);
+      if (idx === -1) return;
+      const [item] = gameState.bagItems.splice(idx, 1);
+      gameState.starCoins += item.sellStars;
+      updateHud();
+      switchRotomTab('bag');
+      showToast(`⭐ 已將【${item.name}】兌換成 +${item.sellStars} 星星幣！`);
+    }
+
+    function questRow(done, text) {
+      return `
+        <div class="flex items-center gap-2 text-xs ${done ? 'text-emerald-300 line-through opacity-80' : 'text-slate-200'}">
+          <span>${done ? '✅' : '⬜'}</span>
+          <span>${text}</span>
+        </div>
+      `;
+    }
+
+    function teleportHome() {
+      const target = gameState.reachedNewTown ? TOWN_HOME_POS : SPAWN_INIT_1;
+      gameState.player.x = target.x;
+      gameState.player.y = target.y;
+      gameState.elfilinPos.x = target.x - 32;
+      gameState.elfilinPos.y = target.y;
+      gameState.player.vx = 0;
+      gameState.player.vy = 0;
+      closeRotomPhone();
+      showToast(gameState.reachedNewTown
+        ? '🏠 咻——！已透過洛托姆手機瞬間回到【新城鎮・晨星市】的家！'
+        : '⛺ 咻——！已回到【初始之地・起點林地】營地！', 'bg-emerald-900 border-emerald-400 text-emerald-100');
+    }
+
+    function saveGameNow() {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(gameState));
+      document.getElementById('loadSaveBtn').classList.remove('hidden');
+      showToast('💾 存檔成功！進度已安全保存！', 'bg-emerald-900 border-emerald-400 text-emerald-100');
+    }
+
+    function saveAndReturnTitle() {
+      saveGameNow();
+      closeRotomPhone();
+      gameState.screen = 'title';
+      document.getElementById('topHud').classList.add('hidden');
+      document.getElementById('touchControls').classList.add('hidden');
+      document.getElementById('zoneBanner').classList.add('hidden');
+      document.getElementById('overworldBuffBar').classList.add('hidden');
+      document.getElementById('titleScreen').classList.remove('hidden');
+    }
+
+    function debugRescueElfilin() {
+      gameState.hasElfilin = true;
+      const ev = WORLD_ENEMIES.find(e => e.id === 'event_elfilin');
+      if (ev) ev.completed = true;
+      updateHud();
+      switchRotomTab('quests');
+      showToast('🩵 試玩：艾菲靈已加入並跟在你身邊！');
+    }
+    function debugWarpNewTown() {
+      gameState.reachedNewTown = true;
+      gameState.player.x = TOWN_HOME_POS.x;
+      gameState.player.y = TOWN_HOME_POS.y;
+      gameState.elfilinPos.x = TOWN_HOME_POS.x - 32;
+      gameState.elfilinPos.y = TOWN_HOME_POS.y;
+      closeRotomPhone();
+      showToast('🏙️ 試玩：已抵達【新城鎮・晨星市】！');
+    }
+    function debugAddPika(n) {
+      gameState.pikachuTotal += n;
+      updateHud();
+      switchRotomTab('quests');
+      showToast(`⚡ 試玩：皮卡丘數量 +${n}（目前 ${gameState.pikachuTotal} 隻，無上限！）`);
+    }
+    function debugSetPika(n) {
+      gameState.pikachuTotal = n;
+      updateHud();
+      switchRotomTab('quests');
+      showToast(`🚀 試玩：已設為 ${n} 隻皮卡丘（突破 180 無上限！）`);
+    }
+
+    // =========================================================================
+    // 11. 平板 360度觸控類比搖桿 + 鍵盤 + 藍牙/USB 實體搖桿
+    // =========================================================================
+    const analogInput = { x: 0, y: 0 };
+    const keyInput = { up: false, down: false, left: false, right: false };
+    let dashBoost = 0;
+    let gamepadPrevButtons = {};
+
+    const joyZone = document.getElementById('joystickZone');
+    const joyKnob = document.getElementById('joystickKnob');
+    let joyTouchId = null;
+
+    function handleJoystickMove(clientX, clientY) {
+      const rect = joyZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = rect.width * 0.36;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      analogInput.x = dx / maxR;
+      analogInput.y = dy / maxR;
+    }
+
+    function resetJoystick() {
+      joyTouchId = null;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+      analogInput.x = 0;
+      analogInput.y = 0;
+    }
+
+    joyZone.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      joyTouchId = t.identifier;
+      handleJoystickMove(t.clientX, t.clientY);
+    }, { passive: false });
+
+    joyZone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          handleJoystickMove(t.clientX, t.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    joyZone.addEventListener('touchend', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) { resetJoystick(); break; }
+      }
+    });
+    joyZone.addEventListener('touchcancel', resetJoystick);
+
+    let mouseDragging = false;
+    joyZone.addEventListener('mousedown', (e) => { mouseDragging = true; handleJoystickMove(e.clientX, e.clientY); });
+    window.addEventListener('mousemove', (e) => { if (mouseDragging) handleJoystickMove(e.clientX, e.clientY); });
+    window.addEventListener('mouseup', () => { if (mouseDragging) { mouseDragging = false; resetJoystick(); } });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp' || e.key === 'w') keyInput.up = true;
+      if (e.key === 'ArrowDown' || e.key === 's') keyInput.down = true;
+      if (e.key === 'ArrowLeft' || e.key === 'a') keyInput.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd') keyInput.right = true;
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (!document.getElementById('victoryModal').classList.contains('hidden')) closeVictoryModal();
+        else if (!document.getElementById('dialogueBox').classList.contains('hidden')) advanceDialogue();
+        else if (gameState.screen === 'world') triggerInteract();
+      }
+      if (e.key === 'Shift') triggerDash();
+      if (e.key === 'f' || e.key === 'F') triggerWaterSpray();
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowUp' || e.key === 'w') keyInput.up = false;
+      if (e.key === 'ArrowDown' || e.key === 's') keyInput.down = false;
+      if (e.key === 'ArrowLeft' || e.key === 'a') keyInput.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd') keyInput.right = false;
+    });
+
+    function pollGamepad() {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      const pad = pads && (pads[0] || pads[1] || pads[2] || pads[3]);
+      if (!pad) return null;
+      document.getElementById('gamepadBadge').classList.remove('hidden');
+
+      const deadzone = 0.25;
+      let gx = Math.abs(pad.axes[0] || 0) > deadzone ? pad.axes[0] : 0;
+      let gy = Math.abs(pad.axes[1] || 0) > deadzone ? pad.axes[1] : 0;
+      if (pad.buttons[14]?.pressed) gx = -1;
+      if (pad.buttons[15]?.pressed) gx = 1;
+      if (pad.buttons[12]?.pressed) gy = -1;
+      if (pad.buttons[13]?.pressed) gy = 1;
+
+      const justPressed = (idx) => {
+        const cur = !!pad.buttons[idx]?.pressed;
+        const prev = !!gamepadPrevButtons[idx];
+        gamepadPrevButtons[idx] = cur;
+        return cur && !prev;
+      };
+
+      if (justPressed(0)) {
+        if (!document.getElementById('victoryModal').classList.contains('hidden')) closeVictoryModal();
+        else if (!document.getElementById('dialogueBox').classList.contains('hidden')) advanceDialogue();
+        else if (gameState.screen === 'battle') battleAction('attack');
+        else if (gameState.screen === 'world') triggerInteract();
+      }
+      if (justPressed(1)) {
+        if (gameState.screen === 'battle') battleAction('dodge');
+        else if (gameState.screen === 'world') triggerDash();
+      }
+      if (justPressed(2)) {
+        if (gameState.screen === 'battle') battleAction('fire');
+        else if (gameState.screen === 'world' && gameState.mouthfulWater > 0) triggerWaterSpray();
+      }
+      if (justPressed(9) || justPressed(3)) {
+        if (gameState.screen === 'world') {
+          if (document.getElementById('rotomModal').classList.contains('hidden')) openRotomPhone();
+          else closeRotomPhone();
+        }
+      }
+      return { x: gx, y: gy };
+    }
+
+    function triggerDash() {
+      if (gameState.screen !== 'world' || scriptLocked) return;
+      dashBoost = 16;
+    }
+
+    function triggerInteract() {
+      if (gameState.screen !== 'world' || scriptLocked) return;
+      const p = gameState.player;
+      for (const b of [...INITIAL_CAMPS, ...BUILDINGS]) {
+        const cx = b.x + b.w / 2;
+        const cy = b.y + b.h / 2;
+        if (Math.hypot(p.x - cx, p.y - cy) < 92) {
+          openBuildingModal(b);
+          return;
+        }
+      }
+      for (const sp of SPECIAL_PORTALS) {
+        if (Math.hypot(p.x - sp.x, p.y - sp.y) < 75) {
+          enterSpecialStage(sp.id);
+          return;
+        }
+      }
+      showToast('💡 靠近營地、晨星市建築物或特別關卡傳送門按 A 即可進入！');
+    }
+
+    // =========================================================================
+    // 12. 大地圖物理、分區偵測（初始之地I -> 初始之地II -> 新城鎮・晨星市）與怪物 AI
+    // =========================================================================
+    let encounterCooldown = 0;
+    let lastFrameTime = performance.now();
+
+    function detectPlayerZoneName() {
+      const p = gameState.player;
+      if (p.y < 410) return gameState.cloudsCleared ? '☁️ 北方雲後聖域（雲已飄開）' : '☁️ 厚重雲層邊界';
+      for (const z of TERRAIN_ZONES) {
+        if (p.x >= z.x && p.x <= z.x + z.w && p.y >= z.y && p.y <= z.y + z.h) {
+          return z.name;
+        }
+      }
+      if (p.x >= 80 && p.x <= 890 && p.y >= 1000 && p.y <= 1720) {
+        return '🌱 初始之地・起點林地（往右過木橋前往第二初始區）';
+      }
+      if (p.x >= 910 && p.x <= 1740 && p.y >= 1000 && p.y <= 1720) {
+        return '🌉 初始之地・試煉前哨（救出艾菲靈並穿過大拱門抵達新城鎮！）';
+      }
+      if (p.x >= 1780 && p.x <= 2740 && p.y >= 1120 && p.y <= 1640) {
+        return '🏙️ 新城鎮・晨星市（安全區・商店街）';
+      }
+      return '🌿 晨星世界郊外連續草原';
+    }
+
+    function updateWorld(dt) {
+      const padVec = pollGamepad();
+
+      let buffChanged = false;
+      if (gameState.atkBuffTimers.length > 0) {
+        gameState.atkBuffTimers.forEach(b => b.remaining -= dt);
+        const before = gameState.atkBuffTimers.length;
+        gameState.atkBuffTimers = gameState.atkBuffTimers.filter(b => b.remaining > 0);
+        if (gameState.atkBuffTimers.length !== before) buffChanged = true;
+      }
+      if (gameState.spdBuffTimers.length > 0) {
+        gameState.spdBuffTimers.forEach(b => b.remaining -= dt);
+        const before = gameState.spdBuffTimers.length;
+        gameState.spdBuffTimers = gameState.spdBuffTimers.filter(b => b.remaining > 0);
+        if (gameState.spdBuffTimers.length !== before) buffChanged = true;
+      }
+      if (buffChanged || gameState.atkBuffTimers.length > 0 || gameState.spdBuffTimers.length > 0) {
+        updateHud();
+        if (gameState.screen === 'battle') updateBattleUI();
+      }
+
+      if (transitionAlpha > 0) transitionAlpha = Math.max(0, transitionAlpha - 0.04);
+      if (gameState.cloudsCleared && gameState.cloudAlpha > 0) {
+        gameState.cloudAlpha = Math.max(0, gameState.cloudAlpha - 0.008);
+      }
+
+      if (gameState.screen !== 'world') return;
+      if (!document.getElementById('victoryModal').classList.contains('hidden')) return;
+      if (!document.getElementById('dialogueBox').classList.contains('hidden')) return;
+      if (!document.getElementById('rotomModal').classList.contains('hidden')) return;
+      if (!document.getElementById('buildingModal').classList.contains('hidden')) return;
+
+      const p = gameState.player;
+      if (p.invulnTimer > 0) p.invulnTimer--;
+      if (encounterCooldown > 0) encounterCooldown--;
+      if (dashBoost > 0) dashBoost--;
+      if (gameState.muddyTimer > 0) gameState.muddyTimer = Math.max(0, gameState.muddyTimer - dt);
+
+      // 首次穿過兩段初始之地抵達「新城鎮・晨星市」時觸發歡迎提醒！
+      if (!gameState.reachedNewTown && p.x >= 1800 && p.x <= 2720 && p.y >= 1140 && p.y <= 1620) {
+        gameState.reachedNewTown = true;
+        showToast('🎉🏙️ 穿過兩段初始之地，正式抵達【新城鎮・晨星市】！洛托姆手機「回家導航」已鎖定新家！', 'bg-amber-900 border-yellow-300 text-yellow-100');
+      }
+
+      for (let i = waterProjectiles.length - 1; i >= 0; i--) {
+        const wp = waterProjectiles[i];
+        wp.x += wp.vx;
+        wp.y += wp.vy;
+        wp.life--;
+        if (wp.life <= 0) waterProjectiles.splice(i, 1);
+      }
+
+      for (const mud of BROWN_MUD_PUDDLES) {
+        if (mud.cleaned && mud.respawn > 0) {
+          mud.respawn--;
+          if (mud.respawn === 0) mud.cleaned = false;
+        }
+      }
+
+      const nowSec = Date.now() / 1000;
+      for (const en of WORLD_ENEMIES) {
+        if (en.completed) continue;
+        if (en.respawn > 0) { en.respawn--; continue; }
+
+        if (en.aiType === 'teleport') {
+          const slot = Math.floor(nowSec / 2.4 + en.phase);
+          en.x = en.homeX + Math.cos(slot * 2.3) * en.range;
+          en.y = en.homeY + Math.sin(slot * 1.9) * en.range;
+        } else if (en.aiType === 'leap') {
+          const cycle = (nowSec * 1.4 + en.phase) % 2;
+          const jumpProgress = cycle < 1 ? cycle : (2 - cycle);
+          en.x = en.homeX + (jumpProgress - 0.5) * en.range * 1.6;
+          en.y = en.homeY - Math.sin(jumpProgress * Math.PI) * 42;
+        } else if (en.aiType === 'swave') {
+          en.x = en.homeX + Math.sin(nowSec * 1.8 + en.phase) * en.range;
+          en.y = en.homeY + Math.sin(nowSec * 3.6 + en.phase) * 48;
+        } else if (en.aiType === 'orbit') {
+          en.x = en.homeX + Math.cos(nowSec * 1.6 + en.phase) * en.range;
+          en.y = en.homeY + Math.sin(nowSec * 1.6 + en.phase) * en.range;
+        } else {
+          const tri = Math.abs(((nowSec * 1.2 + en.phase) % 2) - 1) - 0.5;
+          en.x = en.homeX + tri * en.range * 1.8;
+          en.y = en.homeY + Math.cos(nowSec * 4 + en.phase) * 26;
+        }
+      }
+
+      let activeTerrain = 'grass';
+      for (const z of TERRAIN_ZONES) {
+        if (p.x >= z.x && p.x <= z.x + z.w && p.y >= z.y && p.y <= z.y + z.h) {
+          activeTerrain = z.type;
+          break;
+        }
+      }
+
+      let dx = analogInput.x;
+      let dy = analogInput.y;
+      if (dx === 0 && dy === 0) {
+        dx = (keyInput.right ? 1 : 0) - (keyInput.left ? 1 : 0);
+        dy = (keyInput.down ? 1 : 0) - (keyInput.up ? 1 : 0);
+      }
+      if (padVec && (padVec.x !== 0 || padVec.y !== 0)) {
+        dx = padVec.x;
+        dy = padVec.y;
+      }
+      const mag = Math.hypot(dx, dy);
+      if (mag > 1) { dx /= mag; dy /= mag; }
+      if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
+      if (mag > 0.05) p.walkCycle += 0.25;
+
+      const effSpeed = getEffectiveSpeed();
+      const canvasMoveSpeed = Math.min(18, effSpeed) * (dashBoost > 0 ? 1.55 : 1.0) * (gameState.muddyTimer > 0 ? 0.65 : 1.0);
+
+      if (activeTerrain === 'ice') {
+        if (mag > 0.05) {
+          p.vx = p.vx * 0.90 + dx * 0.72;
+          p.vy = p.vy * 0.90 + dy * 0.72;
+        } else {
+          p.vx *= 0.965;
+          p.vy *= 0.965;
+        }
+        const curSpd = Math.hypot(p.vx, p.vy);
+        if (curSpd > canvasMoveSpeed * 1.35) {
+          p.vx = (p.vx / curSpd) * canvasMoveSpeed * 1.35;
+          p.vy = (p.vy / curSpd) * canvasMoveSpeed * 1.35;
+        }
+      } else {
+        p.vx = dx * canvasMoveSpeed;
+        p.vy = dy * canvasMoveSpeed;
+      }
+
+      let nextX = Math.max(40, Math.min(WORLD_W - 40, p.x + p.vx));
+      let nextY = Math.max(40, Math.min(WORLD_H - 40, p.y + p.vy));
+
+      if (!gameState.cloudsCleared && nextY < 410) {
+        nextY = 410;
+        if (p.invulnTimer === 0) {
+          showToast('☁️ 北方被厚重雲層覆蓋中！先打敗【暗影劍士（中頭目）】讓雲飄開吧！');
+          p.invulnTimer = 60;
+        }
+      }
+
+      const lavaZone = TERRAIN_ZONES.find(z => z.type === 'lava');
+      const willEnterLava = lavaZone && nextX >= lavaZone.x && nextX <= lavaZone.x + lavaZone.w && nextY >= lavaZone.y && nextY <= lavaZone.y + lavaZone.h;
+      if (willEnterLava) {
+        if (hasIcePartner()) {
+          p.vx *= 1.15;
+          p.vy *= 1.15;
+          nextX = Math.max(40, Math.min(WORLD_W - 40, p.x + p.vx));
+          nextY = Math.max(40, Math.min(WORLD_H - 40, p.y + p.vy));
+        } else {
+          nextX = p.x;
+          nextY = Math.max(lavaZone.y + lavaZone.h + 5, p.y);
+          if (p.invulnTimer === 0) {
+            showToast('🔥 岩漿太燙了！需要冰屬性寶可夢（例如魚寶寶的【冰伊布】）才能直接滑過去！', 'bg-rose-950 border-rose-400 text-rose-200');
+            p.invulnTimer = 60;
+          }
+        }
+      }
+
+      p.x = nextX;
+      p.y = nextY;
+
+      for (const pipe of WATER_PIPES) {
+        const streamX = pipe.x + pipe.dirX * 45;
+        const streamY = pipe.y + pipe.dirY * 45;
+        if (Math.hypot(p.x - streamX, p.y - streamY) < 42) {
+          if (gameState.mouthfulWater < 100) {
+            const wasEmpty = gameState.mouthfulWater === 0;
+            gameState.mouthfulWater = 100;
+            gameState.muddyTimer = 0;
+            updateHud();
+            if (wasEmpty) {
+              showToast('💧😮 咕嚕咕嚕——！搭檔把水管的水吸起來變鼓鼓的【水球塞滿嘴】了！快點「噴水洗泥」沖洗咖啡色烏泥吧！', 'bg-cyan-900 border-cyan-300 text-cyan-100');
+            }
+          }
+        }
+      }
+
+      for (const mud of BROWN_MUD_PUDDLES) {
+        if (!mud.cleaned && Math.hypot(p.x - mud.x, p.y - mud.y) < mud.r) {
+          if (gameState.muddyTimer <= 0) {
+            showToast('🟤 踩到咖啡色烏泥變慢了！快去噴水水管吸滿水變成【水球塞滿嘴】沖洗掉吧！', 'bg-amber-950 border-amber-500 text-amber-200');
+          }
+          gameState.muddyTimer = 4.0;
+          updateHud();
+        }
+      }
+
+      if (gameState.hasElfilin) {
+        const targetEx = p.x - 32;
+        const targetEy = p.y + 10;
+        gameState.elfilinPos.x += (targetEx - gameState.elfilinPos.x) * 0.14;
+        gameState.elfilinPos.y += (targetEy - gameState.elfilinPos.y) * 0.14;
+      }
+
+      if (activeTerrain === 'poison' && p.invulnTimer === 0) {
+        gameState.hp = Math.max(1, gameState.hp - 25);
+        p.invulnTimer = 75;
+        updateHud();
+        showToast('☠️ 踩到紫色毒沼澤！直接一口氣扣掉 25 點體力！', 'bg-purple-950 border-purple-400 text-purple-200');
+      }
+
+      for (const w of WHIRLPOOLS) {
+        w.angle += 0.08;
+        const dist = Math.hypot(p.x - w.x, p.y - w.y);
+        if (dist < w.r + 35) {
+          p.x += (w.x - p.x) * 0.03;
+          p.y += (w.y - p.y) * 0.03;
+        }
+        if (dist < w.r * 0.65 && p.invulnTimer === 0) {
+          gameState.hp = Math.max(1, gameState.hp - 12);
+          p.invulnTimer = 60;
+          p.x -= (w.x - p.x) * 1.4;
+          updateHud();
+          showToast('🌀 被水域漩渦捲到了！HP -12！', 'bg-sky-950 border-sky-400 text-sky-200');
+        }
+      }
+
+      document.getElementById('zoneBanner').textContent = `📍 ${detectPlayerZoneName()}`;
+
+      if (encounterCooldown === 0) {
+        for (const en of WORLD_ENEMIES) {
+          if (en.completed || en.respawn > 0) continue;
+          if (en.zone === 'cloud' && !gameState.cloudsCleared) continue;
+
+          if (Math.hypot(p.x - en.x, p.y - en.y) < 38) {
+            encounterCooldown = 90;
+            if (en.kind === 'elfilin_event') {
+              startDialogue([
+                { speaker: '🩵 艾菲靈', text: '嗚嗚……救命呀！我的左邊大耳朵還被弄破了一小角，誰來救救我！' },
+                { speaker: '搶奪者小隊', text: '嘿嘿，這隻水藍色大眼睛的【艾菲靈】歸我們了，別想過去新城鎮！' },
+                { speaker: gameState.hero === 'potato' ? '🧑‍🌾 小土豆' : '🧢 魚寶寶', text: '快放開艾菲靈！準備進入對戰！' }
+              ], () => {
+                startBattle({
+                  id: en.id,
+                  kind: 'elfilin_event',
+                  species: 'villain',
+                  name: en.name,
+                  tag: '營救艾菲靈',
+                  hp: en.hp,
+                  maxHp: en.hp,
+                  atk: en.atk,
+                  catchable: false,
+                  zone: en.zone
+                });
+              });
+            } else {
+              const tagMap = {
+                minion: '野生寶可夢（+1皮卡丘/可收服）',
+                miniboss: '👑 小王（掉稀有寶物！）',
+                stageboss: '🚩 關卡頭目（+3皮卡丘）',
+                finalboss: '👿 幕後大壞蛋'
+              };
+              startBattle({
+                id: en.id,
+                kind: en.kind,
+                species: en.species,
+                name: en.name,
+                tag: tagMap[en.kind] || '對戰',
+                hp: en.hp,
+                maxHp: en.hp,
+                atk: en.atk,
+                catchable: en.kind !== 'finalboss',
+                zone: en.zone
+              });
+            }
+            break;
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 13. Canvas 2D 繪製（初始之地 I -> 木橋 -> 初始之地 II -> 大拱門 -> 新城鎮晨星市）
+    // =========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function drawWorld() {
+      const p = gameState.player;
+      const camX = Math.max(0, Math.min(WORLD_W - canvas.width, p.x - canvas.width / 2));
+      const camY = Math.max(0, Math.min(WORLD_H - canvas.height, p.y - canvas.height / 2));
+      const nowSec = Date.now() / 1000;
+
+      ctx.save();
+      ctx.translate(-camX, -camY);
+
+      // 草原底色
+      ctx.fillStyle = '#16a34a';
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      ctx.fillStyle = '#15803d';
+      for (let gx = 60; gx < WORLD_W; gx += 150) {
+        for (let gy = 60; gy < WORLD_H; gy += 150) {
+          ctx.beginPath();
+          ctx.arc(gx, gy, 18, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 四色屬性地形
+      for (const z of TERRAIN_ZONES) {
+        ctx.fillStyle = z.color;
+        ctx.beginPath();
+        ctx.roundRect(z.x, z.y, z.w, z.h, 32);
+        ctx.fill();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = z.border;
+        ctx.stroke();
+
+        ctx.fillStyle = z.type === 'ice' ? 'rgba(15, 23, 42, 0.55)' : 'rgba(255, 255, 255, 0.65)';
+        ctx.font = '900 22px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(z.name, z.x + z.w / 2, z.y + 40);
+      }
+
+      // 藍色水域漩渦
+      for (const w of WHIRLPOOLS) {
+        ctx.save();
+        ctx.translate(w.x, w.y);
+        ctx.rotate(w.angle);
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 4;
+        for (let r = 10; r <= w.r; r += 11) {
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 1.45);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // ★ 繪製【Zone 1：初始之地・起點林地】
+      ctx.fillStyle = 'rgba(20, 83, 45, 0.72)';
+      ctx.beginPath();
+      ctx.roundRect(90, 1040, 790, 640, 32);
+      ctx.fill();
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.fillStyle = '#bbf7d0';
+      ctx.font = '900 22px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🌱 初始之地 I・起點林地（往右過木橋 ➔）', 485, 1080);
+
+      // 初始營地帳篷
+      for (const c of INITIAL_CAMPS) {
+        ctx.fillStyle = c.color;
+        ctx.beginPath();
+        ctx.roundRect(c.x, c.y, c.w, c.h, 16);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.font = '26px sans-serif';
+        ctx.fillText(c.icon, c.x + c.w / 2, c.y + 34);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 12px "Noto Sans TC", sans-serif';
+        ctx.fillText(c.name, c.x + c.w / 2, c.y + 53);
+        ctx.fillStyle = '#fef08a';
+        ctx.font = '700 10px "Noto Sans TC", sans-serif';
+        ctx.fillText('按A免費補血', c.x + c.w / 2, c.y + 67);
+      }
+
+      // 木橋連接初始之地 I 與 初始之地 II
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(875, 1340, 60, 80);
+      ctx.strokeStyle = '#fde68a';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(875, 1340, 60, 80);
+
+      // ★ 繪製【Zone 2：初始之地・試煉前哨】
+      ctx.fillStyle = 'rgba(17, 94, 89, 0.72)';
+      ctx.beginPath();
+      ctx.roundRect(930, 1040, 790, 640, 32);
+      ctx.fill();
+      ctx.strokeStyle = '#2dd4bf';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.fillStyle = '#99f6e4';
+      ctx.font = '900 22px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🌉 初始之地 II・試煉前哨（營救艾菲靈 ➔ 前往新城鎮！）', 1325, 1080);
+
+      // 通往新城鎮晨星市的金色迎賓大道與拱門
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(1715, 1335, 75, 90);
+      ctx.fillStyle = '#fef08a';
+      ctx.font = '900 14px "Noto Sans TC", sans-serif';
+      ctx.fillText('➔ 新城鎮大門', 1752, 1325);
+
+      // ★ 繪製【Zone 3：新城鎮・晨星市】
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.roundRect(1790, 1170, 920, 370, 34);
+      ctx.fill();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde047';
+      ctx.font = '900 22px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🏙️ 新城鎮・晨星市（救回皮卡丘無上限，商店一間間復活！）', 2250, 1210);
+
+      for (const b of BUILDINGS) {
+        const unlocked = gameState.pikachuTotal >= b.req;
+        ctx.fillStyle = unlocked ? b.color : '#475569';
+        ctx.beginPath();
+        ctx.roundRect(b.x, b.y, b.w, b.h, 16);
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = unlocked ? '#ffffff' : '#94a3b8';
+        ctx.stroke();
+
+        ctx.font = '26px sans-serif';
+        ctx.fillText(unlocked ? b.icon : '🚧', b.x + b.w / 2, b.y + 34);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 13px "Noto Sans TC", sans-serif';
+        ctx.fillText(b.name, b.x + b.w / 2, b.y + 54);
+
+        ctx.fillStyle = unlocked ? '#fef08a' : '#cbd5e1';
+        ctx.font = '700 11px "Noto Sans TC", sans-serif';
+        ctx.fillText(unlocked ? '✅ 已開張(按A)' : `需 ${b.req} 隻皮卡丘`, b.x + b.w / 2, b.y + 69);
+      }
+
+      // 咖啡色烏泥
+      for (const mud of BROWN_MUD_PUDDLES) {
+        if (mud.cleaned) continue;
+        ctx.fillStyle = '#78350f';
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(mud.x, mud.y, mud.r, mud.r * 0.72, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef3c7';
+        ctx.font = '900 12px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🟤 咖啡色烏泥', mud.x, mud.y + 4);
+      }
+
+      // 噴水水管（水球塞滿嘴）
+      for (const pipe of WATER_PIPES) {
+        ctx.fillStyle = '#15803d';
+        ctx.strokeStyle = '#052e16';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(pipe.x - 16, pipe.y - 16, 32, 32, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        const streamLen = 65 + Math.sin(nowSec * 12) * 8;
+        const endX = pipe.x + pipe.dirX * streamLen;
+        const endY = pipe.y + pipe.dirY * streamLen;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+        ctx.lineWidth = 14;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pipe.x, pipe.y);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+
+        ctx.fillStyle = '#bae6fd';
+        ctx.font = '900 12px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(pipe.label, pipe.x, pipe.y - 22);
+      }
+
+      // 特別關卡傳送門
+      for (const sp of SPECIAL_PORTALS) {
+        ctx.save();
+        ctx.translate(sp.x, sp.y);
+        ctx.rotate(nowSec * 1.5);
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 32, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = 'rgba(192, 38, 211, 0.35)';
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 28, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#f5d0fe';
+        ctx.font = '900 13px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${sp.name} (按A)`, sp.x, sp.y - 38);
+      }
+
+      // 水球塞滿嘴水柱飛行彈
+      for (const wp of waterProjectiles) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(wp.x, wp.y, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 大地圖精細怪物、小王與艾菲靈營救點
+      for (const en of WORLD_ENEMIES) {
+        if (en.completed || en.respawn > 0) continue;
+        if (en.zone === 'cloud' && !gameState.cloudsCleared) continue;
+
+        if (en.kind === 'elfilin_event') {
+          ctx.fillStyle = 'rgba(45, 212, 191, 0.28)';
+          ctx.beginPath();
+          ctx.arc(en.x, en.y, 40, 0, Math.PI * 2);
+          ctx.fill();
+
+          drawCharacterModel(ctx, 'elfilin', en.x, en.y, 1.35, nowSec);
+
+          ctx.fillStyle = '#5eead4';
+          ctx.font = '900 14px "Noto Sans TC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('🩵 艾菲靈被抓住了！快靠近拯救牠！', en.x, en.y + 38);
+          continue;
+        }
+
+        if (en.kind === 'miniboss') {
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
+          ctx.beginPath(); ctx.arc(en.x, en.y, 36, 0, Math.PI * 2); ctx.fill();
+        } else if (en.kind === 'stageboss' || en.kind === 'finalboss') {
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.32)';
+          ctx.beginPath(); ctx.arc(en.x, en.y, 42, 0, Math.PI * 2); ctx.fill();
+        }
+
+        drawCharacterModel(ctx, en.species, en.x, en.y, en.kind === 'minion' ? 1.15 : 1.45, nowSec, { moving: true });
+
+        ctx.fillStyle = en.kind === 'miniboss' ? '#fde047' : '#ffffff';
+        ctx.font = '900 13px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(en.name, en.x, en.y + 36);
+      }
+
+      // 艾菲靈跟隨
+      if (gameState.hasElfilin) {
+        drawCharacterModel(ctx, 'elfilin', gameState.elfilinPos.x, gameState.elfilinPos.y, 1.15, nowSec);
+      }
+
+      // 冰伊布結冰滑行光環
+      if (hasIcePartner()) {
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.45)';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y + 12, 26, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 主角與同行搭檔
+      const isMoving = Math.hypot(p.vx, p.vy) > 0.3;
+      drawCharacterModel(ctx, gameState.hero, p.x, p.y, 1.25, nowSec, {
+        moving: isMoving,
+        muddyTimer: gameState.muddyTimer
+      });
+
+      drawCharacterModel(ctx, gameState.partnerSpecies, p.x + 28 * p.facing, p.y - 6, 1.05, nowSec, {
+        moving: isMoving,
+        mouthfulWater: gameState.mouthfulWater
+      });
+
+      // 北方雲層遮罩與飄開動畫
+      if (gameState.cloudAlpha > 0) {
+        ctx.save();
+        ctx.globalAlpha = gameState.cloudAlpha;
+        const drift = (1 - gameState.cloudAlpha) * 320;
+        ctx.fillStyle = '#f1f5f9';
+        for (let cx = 60; cx < WORLD_W; cx += 170) {
+          const offset = cx < WORLD_W / 2 ? -drift : drift;
+          ctx.beginPath();
+          ctx.arc(cx + offset, 200, 155, 0, Math.PI * 2);
+          ctx.arc(cx + 80 + offset, 290, 135, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#1e293b';
+        ctx.font = '900 28px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('☁️ 神秘雲海封鎖中（打敗晨星市上方【暗影劍士（中頭目）】雲層就會飄開！） ☁️', WORLD_W / 2, 250);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function drawBattleScene() {
+      battleAnimTimer += 0.05;
+      if (playerFlash > 0) playerFlash--;
+      if (enemyFlash > 0) enemyFlash--;
+
+      const zoneBg = {
+        grass:  ['#064e3b', '#0f172a'],
+        poison: ['#4c1d95', '#0f172a'],
+        water:  ['#0c4a6e', '#0f172a'],
+        ice:    ['#0369a1', '#1e293b'],
+        lava:   ['#7f1d1d', '#1c1917'],
+        cloud:  ['#312e81', '#0f172a']
+      };
+      const colors = zoneBg[currentBattle?.zone || 'grass'] || zoneBg.grass;
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      grad.addColorStop(0, colors[0]);
+      grad.addColorStop(1, colors[1]);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const leftX = canvas.width * 0.28;
+      const leftY = canvas.height * 0.56;
+      const rightX = canvas.width * 0.72;
+      const rightY = canvas.height * 0.42;
+
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.beginPath(); ctx.ellipse(leftX, leftY + 42, 110, 30, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(rightX, rightY + 42, 110, 30, 0, 0, Math.PI * 2); ctx.fill();
+
+      if (playerFlash % 4 < 2) {
+        drawCharacterModel(ctx, gameState.hero, leftX - 46, leftY + 12, 1.8, battleAnimTimer);
+        drawCharacterModel(ctx, gameState.partnerSpecies, leftX + 26, leftY, 2.1, battleAnimTimer, {
+          mouthfulWater: gameState.mouthfulWater
+        });
+        if (gameState.hasElfilin) {
+          drawCharacterModel(ctx, 'elfilin', leftX - 92, leftY + 16, 1.6, battleAnimTimer);
+        }
+      }
+
+      if (enemyFlash % 4 < 2 && currentBattle) {
+        if (currentBattle.kind === 'elfilin_event') {
+          drawCharacterModel(ctx, 'elfilin', rightX - 45, rightY + 8, 1.7, battleAnimTimer);
+          drawCharacterModel(ctx, 'villain', rightX + 22, rightY, 2.2, battleAnimTimer);
+        } else {
+          drawCharacterModel(ctx, currentBattle.species || 'pikachu', rightX, rightY, 2.4, battleAnimTimer);
+        }
+      }
+    }
+
+    function gameLoop(now) {
+      const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      updateWorld(dt);
+
+      if (gameState.screen === 'world') {
+        drawWorld();
+      } else if (gameState.screen === 'battle' || gameState.screen === 'intro_battle') {
+        drawBattleScene();
+      }
+
+      if (transitionAlpha > 0) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${transitionAlpha * 0.65})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+  </script>
+</body>
+</html>
